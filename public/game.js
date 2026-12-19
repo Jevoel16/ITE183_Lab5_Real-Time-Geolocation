@@ -66,9 +66,16 @@
         switch (type) {
             case 'game:state':
                 view = data;
-                if (view.role !== 'none') draft = null;
+                if (view.role !== 'none') {
+                    draft = null;
+                    $('closed-note').textContent = '';
+                }
                 render();
                 ctx.onView();
+                break;
+            // Comes just before the game:state that sends a player back to the start
+            case 'game:closed':
+                $('closed-note').textContent = data.message;
                 break;
             case 'game:done':
                 if (data.action === 'found') onCleared();
@@ -166,6 +173,7 @@
 
     function startSetup() {
         draft = { name: '', stations: [] };
+        $('closed-note').textContent = '';
         $('event-name').value = '';
         $('station-list').replaceChildren();
         setFieldError($('event-name'), $('event-name-error'), '');

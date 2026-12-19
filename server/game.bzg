@@ -374,7 +374,11 @@ Game.hostAction = function (slot, user, action) {
         return;
     }
     if (next == "gone") {
-        Game.remove(e);
+        var why = "The host closed the event.";
+        if (action == "cancel") {
+            why = "The host cancelled the event.";
+        }
+        Game.remove(e, why);
         return;
     }
     ev.status = next;
@@ -390,8 +394,8 @@ Game.hostAction = function (slot, user, action) {
     Game.refreshEvent(ev);
 };
 
-// Everyone in a removed event goes back to the start screen
-Game.remove = function (index) {
+// Everyone in a removed event goes back to the start screen; players are told why
+Game.remove = function (index, why) {
     var ev = events[index];
     var kept = [];
     for (var i = 0; i < events.size; i++) {
@@ -402,6 +406,7 @@ Game.remove = function (index) {
     events = kept;
     Game.refresh(ev.hostKey);
     for (var j = 0; j < ev.players.size; j++) {
+        Game.sendUser(ev.players[j].key, "game:closed", {message: why});
         Game.refresh(ev.players[j].key);
     }
 };
@@ -441,7 +446,7 @@ Game.abandonedIndex = function (now) {
 Game.sweep = function (now) {
     var gone = Game.abandonedIndex(now);
     while (gone >= 0) {
-        Game.remove(gone);
+        Game.remove(gone, "The host left, so the event closed.");
         gone = Game.abandonedIndex(now);
     }
 };

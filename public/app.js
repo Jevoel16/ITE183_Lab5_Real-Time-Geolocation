@@ -189,6 +189,7 @@
                 fitToPeopleOnce();
                 break;
             case 'game:state':
+            case 'game:closed':
             case 'game:done':
             case 'game:error':
                 window.GameUI.handle(message.t, data);

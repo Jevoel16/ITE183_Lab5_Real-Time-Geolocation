@@ -139,6 +139,8 @@ Game.handle(0, "game:end", {});
 check("end finishes the event", last(0, "game:state").event.status == "finished");
 Game.handle(0, "game:close", {});
 check("close removes the event", last(0, "game:state").role == "none" && last(1, "game:state").role == "none");
+check("players hear the host closed it", last(1, "game:closed").message == "The host closed the event.");
+check("the host gets no closed note", Util.isNull(last(0, "game:closed")));
 
 // Abandoned events: the host's socket closes and the clock runs out
 Game.handle(0, "game:create", {name: "Second hunt", stations: [a, b]});
@@ -153,6 +155,13 @@ check("sweep keeps an event whose host just left", Game.eventOf("github:1") >= 0
 Game.sweep(leftAt + ABANDON_MS + 1000);
 check("sweep removes an abandoned event", Game.eventOf("github:1") < 0);
 check("abandoned players go back to the start", last(1, "game:state").role == "none");
+check("abandoned players hear why", last(1, "game:closed").message == "The host left, so the event closed.");
+
+slotUsers[0] = {key: "github:1", name: "Host", picture: null};
+Game.handle(0, "game:create", {name: "Third hunt", stations: [a, b]});
+Game.handle(1, "game:join", {code: last(0, "game:state").event.code});
+Game.handle(0, "game:cancel", {});
+check("players hear the host cancelled", last(1, "game:closed").message == "The host cancelled the event.");
 
 print("");
 if (failures == 0) {
