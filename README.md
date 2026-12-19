@@ -1,7 +1,7 @@
 <a id="top"></a>
 
-<h1 align="center">Live Map</h1>
-<p align="center">ITE183 Lab 5: share where you are and watch everyone signed in move on one map.</p>
+<h1 align="center">Geocache Hunt</h1>
+<p align="center">ITE183 Lab 5: hide items at stations on a map and race to find them in order.</p>
 
 <p align="center">
   <a href="https://github.com/Jevoel16/ITE183_Lab5_Real-Time-Geolocation/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Jevoel16/ITE183_Lab5_Real-Time-Geolocation/ci.yml?branch=main&label=CI&style=flat" alt="CI"></a>
@@ -18,16 +18,17 @@
 
 ## About
 
-Live Map is my ITE183 Lab 5 exercise on real-time geolocation. You sign in with Google or GitHub, press Share, and your browser's location goes to a Bonezegei server over a WebSocket. The server relays it to everyone else who is signed in, and their maps move your pin within a second. The backend is Bonezegei like Labs 3 and 4, and one command puts it online through a Cloudflare tunnel so phones can join.
+Geocache Hunt is my ITE183 Lab 5 exercise on real-time geolocation, built as a game. A host places stations on the map, each with a hint for a hidden item and a code written on that item. Players join with the event code once the host lets them in, then go station by station. An item only counts when the player types its code while standing inside the station's circle, which the server checks against their live location. The backend is Bonezegei like Labs 3 and 4, and one command puts it online through a Cloudflare tunnel so phones can join.
 
 ## Features
 
 - Sign in with Google or GitHub
-- Share or stop sharing your location with one button
-- Everyone's pin moves live on an OpenStreetMap map
-- People list sorted by distance from you, with coordinates, GPS accuracy and last update
-- Click a person to fly the map to them
-- Reconnects on its own after a dropped connection
+- Host an event with 2 to 10 stations, placed by tapping the map or where you're standing
+- Players ask to join with a 5-letter code, and the host lets them in or declines
+- Players see one station at a time: its hint and a circle that hides the exact spot
+- An item counts only with the right code, typed inside the station's circle
+- Live leaderboard by stations found, then finish time
+- The host sees every player's pin move live; players see the host
 - Works on phones through `npm run online`
 
 ## Tech Stack
@@ -36,8 +37,8 @@ Live Map is my ITE183 Lab 5 exercise on real-time geolocation. You sign in with 
 |---|---|
 | Server | Bonezegei (BSL) with the `http` package (`http.dll`) |
 | Client | Plain JavaScript, Leaflet 1.9.4, OpenStreetMap tiles |
-| Online mode | cloudflared quick tunnel, Node.js 26 header-fix proxy |
-| Tests | `node:test` |
+| Online mode | cloudflared quick tunnel, Node.js 26.13.1 header-fix proxy |
+| Tests | `node:test` for the browser logic, a Bonezegei script for the game server |
 
 ## Architecture
 
@@ -47,10 +48,11 @@ flowchart LR
   CF --> Proxy[tunnel-proxy.js :3501]
   Proxy --> App[app.bzg :3500]
   App --> Auth[Google / GitHub OAuth]
-  App -- person:moved --> Phone
+  App --> Game[game.bzg: events in memory]
+  App -- game:state, person:moved --> Phone
 ```
 
-`npm run local` skips the tunnel and proxy: the browser talks to `app.bzg` on `http://localhost:3500` directly. The state machines for sharing and the socket are in [docs/state-machines.md](docs/state-machines.md).
+`npm run local` skips the tunnel and proxy: the browser talks to `app.bzg` on `http://localhost:3500` directly. Events live in the server's memory, so a restart clears them. The event, player, sharing and socket state machines are in [docs/state-machines.md](docs/state-machines.md).
 
 ## Getting Started
 
@@ -69,8 +71,10 @@ The first run creates `config.bzg` from `config.example.bzg` and runs `bzg insta
 
 1. Run `npm run online`. It prints the address and the two callback URLs, and copies the Google one.
 2. Paste the Google URL under Authorized redirect URIs in the [Google Cloud console](https://console.cloud.google.com/apis/credentials), and the GitHub one as the Authorization callback URL in [GitHub's OAuth apps](https://github.com/settings/developers). Press G, H or U in the terminal to copy a URL again.
-3. Open the address on two devices, sign in on both and press Share my location. Allow location access when the browser asks.
-4. Walk around: the other device's map moves your pin. Ctrl+C stops the server, proxy and tunnel.
+3. **Host:** sign in, press Host an event, name it and add stations. Write the same code on each hidden item, then press Create event and give players the join code.
+4. **Players:** sign in, type the join code and wait to be let in. Press Share my location and allow it when the browser asks.
+5. The host presses Start the hunt. Each player follows the hint to the circle, finds the item and types its code. The first to clear the final station wins.
+6. The host ends and closes the event. Ctrl+C stops the server, proxy and tunnel.
 
 The tunnel address changes every run, so step 2 repeats each time. Browsers only allow geolocation on HTTPS or localhost, which is why phones need online mode.
 
@@ -79,10 +83,10 @@ The tunnel address changes every run, so step 2 repeats each time. Browsers only
 
 ```
 app.bzg              routes, sign-in and the live socket
-server/              auth.bzg, live.bzg, util.bzg
-public/              index.html, style.css, app.js, live-core.js
+server/              auth.bzg, live.bzg, game.bzg, util.bzg
+public/              index.html, style.css, app.js, game.js, live-core.js, game-core.js
 scripts/             local.ps1, online.ps1, run.sh, tunnel-proxy.js
-test/                node:test unit tests
+test/                node:test unit tests and the Bonezegei game test
 docs/                state machines
 ```
 </details>
@@ -96,6 +100,7 @@ docs/                state machines
 | `npm run online` | Starts the proxy and a Cloudflare tunnel, points `config.bzg` at it and starts the server |
 | `npm start` | `bonezegei app.bzg` with `config.bzg` as it is |
 | `npm test` | Syntax checks and unit tests |
+| `npm run test:server` | Game server tests in Bonezegei (Windows only, not run in CI) |
 </details>
 
 <p align="right"><a href="#top">Back to top</a></p>
