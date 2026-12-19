@@ -35,13 +35,13 @@ States: `connecting` (holds `attempt`), `open`, `retrying` (holds `attempt`), `o
 
 States: `lobby`, `running`, `finished`. `gone` means the event is removed and everyone in it goes back to the start screen.
 
-| From | start | end | cancel | close |
-|---|---|---|---|---|
-| lobby | running | | gone | |
-| running | | finished | | |
-| finished | | | | gone |
+| From | start | end | cancel | close | abandon |
+|---|---|---|---|---|---|
+| lobby | running | | gone | | gone |
+| running | | finished | | | gone |
+| finished | | | | gone | gone |
 
-Only the host can send these. `start` also moves every `approved` player to `playing`.
+Only the host can send the first four. `start` also moves every `approved` player to `playing`. `abandon` comes from the server: once the host has had no open socket for 30 minutes, `Game.sweep` removes the event on the next incoming message (the server has no timers). The wait is long because a host's phone can drop its socket while it sits locked.
 
 ## Player in an event (server)
 

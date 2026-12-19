@@ -15,6 +15,9 @@ var FIX_MAX_AGE_MS = 30000;
 // GPS error the server forgives on top of the station radius
 var MAX_ACCURACY_SLACK = 25;
 var WRONG_WAIT_MS = 3000;
+// A host offline this long takes the event with them, so players aren't left stuck in it.
+// Long because a host's phone can drop its socket while it sits locked in a pocket.
+var ABANDON_MS = 1800000;
 var CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 // Join codes skip I, L, O and 0/1 lookalikes
 var JOIN_CHARS = "ABCDEFGHJKMNPQRS";
@@ -24,9 +27,9 @@ var METERS_PER_DEG = 111320;
 
 // "gone" means the record is removed
 Game.EVENT_TABLE = {
-    lobby: {start: "running", cancel: "gone"},
-    running: {end: "finished"},
-    finished: {close: "gone"}
+    lobby: {start: "running", cancel: "gone", abandon: "gone"},
+    running: {end: "finished", abandon: "gone"},
+    finished: {close: "gone", abandon: "gone"}
 };
 Game.PLAYER_TABLE = {
     requested: {approve: "approved", decline: "declined", leave: "gone"},
@@ -300,8 +303,10 @@ Game.create = function (slot, user, data) {
         Util.push(stations, station);
     }
     var code = Game.joinCode();
+    var created = millis();
     Util.push(events, {code: code, name: name, hostKey: user.key, hostName: user.name,
-        status: "lobby", stations: stations, players: [], startedAt: 0, winner: null, winnerId: null});
+        status: "lobby", stations: stations, players: [], startedAt: 0, winner: null, winnerId: null,
+        hostLeftAt: created});
     Game.done(slot, "create");
     Game.refresh(user.key);
 };
@@ -398,6 +403,46 @@ Game.remove = function (index) {
     Game.refresh(ev.hostKey);
     for (var j = 0; j < ev.players.size; j++) {
         Game.refresh(ev.players[j].key);
+    }
+};
+
+Game.isOnline = function (key) {
+    for (var i = 0; i < MAX_SLOTS; i++) {
+        if (!Util.isNull(slotUsers[i]) && slotUsers[i].key == key) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// Called after any socket closes; starts the abandon clock on the events this user hosts
+Game.hostLeft = function (key) {
+    var now = millis();
+    for (var i = 0; i < events.size; i++) {
+        if (events[i].hostKey == key) {
+            events[i].hostLeftAt = now;
+        }
+    }
+};
+
+// The first event whose host has been offline past ABANDON_MS, or -1
+Game.abandonedIndex = function (now) {
+    for (var i = 0; i < events.size; i++) {
+        var ev = events[i];
+        if (!Game.isOnline(ev.hostKey) && now - ev.hostLeftAt > ABANDON_MS &&
+            Game.next(Game.EVENT_TABLE, ev.status, "abandon") == "gone") {
+            return i;
+        }
+    }
+    return -1;
+};
+
+// No timers in the server, so this runs on incoming messages
+Game.sweep = function (now) {
+    var gone = Game.abandonedIndex(now);
+    while (gone >= 0) {
+        Game.remove(gone);
+        gone = Game.abandonedIndex(now);
     }
 };
 

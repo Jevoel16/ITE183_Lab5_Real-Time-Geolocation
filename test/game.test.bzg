@@ -49,6 +49,9 @@ check("event lobby start", Game.next(Game.EVENT_TABLE, "lobby", "start") == "run
 check("event lobby cancel", Game.next(Game.EVENT_TABLE, "lobby", "cancel") == "gone");
 check("event running end", Game.next(Game.EVENT_TABLE, "running", "end") == "finished");
 check("event finished close", Game.next(Game.EVENT_TABLE, "finished", "close") == "gone");
+check("event lobby abandon", Game.next(Game.EVENT_TABLE, "lobby", "abandon") == "gone");
+check("event running abandon", Game.next(Game.EVENT_TABLE, "running", "abandon") == "gone");
+check("event finished abandon", Game.next(Game.EVENT_TABLE, "finished", "abandon") == "gone");
 check("event rejects running start", Util.isNull(Game.next(Game.EVENT_TABLE, "running", "start")));
 check("event rejects lobby end", Util.isNull(Game.next(Game.EVENT_TABLE, "lobby", "end")));
 
@@ -136,6 +139,20 @@ Game.handle(0, "game:end", {});
 check("end finishes the event", last(0, "game:state").event.status == "finished");
 Game.handle(0, "game:close", {});
 check("close removes the event", last(0, "game:state").role == "none" && last(1, "game:state").role == "none");
+
+// Abandoned events: the host's socket closes and the clock runs out
+Game.handle(0, "game:create", {name: "Second hunt", stations: [a, b]});
+Game.handle(1, "game:join", {code: last(0, "game:state").event.code});
+Game.sweep(millis() + ABANDON_MS + 1000);
+check("sweep keeps an event while the host is online", Game.eventOf("github:1") >= 0);
+slotUsers[0] = null;
+Game.hostLeft("github:1");
+var leftAt = millis();
+Game.sweep(leftAt + 60000);
+check("sweep keeps an event whose host just left", Game.eventOf("github:1") >= 0);
+Game.sweep(leftAt + ABANDON_MS + 1000);
+check("sweep removes an abandoned event", Game.eventOf("github:1") < 0);
+check("abandoned players go back to the start", last(1, "game:state").role == "none");
 
 print("");
 if (failures == 0) {
