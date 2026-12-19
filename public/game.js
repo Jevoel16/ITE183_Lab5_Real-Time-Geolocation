@@ -23,6 +23,8 @@
     let lastClueKey = '';
     // Promise of the screen wake lock while it's held or being asked for
     let wakeLock = null;
+    let clearedTimer = null;
+    const CLEARED_SHOW_MS = 6000;
 
     function init(context) {
         ctx = context;
@@ -69,7 +71,7 @@
                 ctx.onView();
                 break;
             case 'game:done':
-                if (data.action === 'found') $('found-code').value = '';
+                if (data.action === 'found') onCleared();
                 if (requests[data.action]) setRequest(data.action, { type: 'done' });
                 break;
             case 'game:error':
@@ -79,6 +81,20 @@
             default:
                 break;
         }
+    }
+
+    // view still holds the clue just solved; the new game:state arrives right after
+    function onCleared() {
+        $('found-code').value = '';
+        if ('vibrate' in navigator) navigator.vibrate(200);
+        const clue = view.clue;
+        // The last one switches to the "You found them all" screen instead
+        if (!clue || clue.final) return;
+        $('cleared').textContent = `Station ${clue.number} cleared. Here's the next hint.`;
+        clearTimeout(clearedTimer);
+        clearedTimer = setTimeout(() => {
+            $('cleared').textContent = '';
+        }, CLEARED_SHOW_MS);
     }
 
     // The socket dropped: nothing in flight will be answered
