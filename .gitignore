@@ -1,0 +1,17 @@
+# OAuth keys (template: config.example.bzg)
+config.bzg
+
+# Bonezegei packages (installed by bzg install)
+lib/
+
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local Claude settings and personal instructions
+.claude/
+CLAUDE.md
+
+.env*
+!.env.example
