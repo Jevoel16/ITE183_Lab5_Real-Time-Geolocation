@@ -1,12 +1,13 @@
 {
   "name": "ite183-lab5-real-time-geolocation",
   "version": "1.0.0",
-  "description": "Live Map: share your location and watch everyone signed in move on one map, on a Bonezegei server",
+  "description": "Geocache Hunt: a host hides items at stations on a map and approved players find them in order, on a Bonezegei server",
   "main": "app.bzg",
   "private": true,
   "scripts": {
     "start": "bonezegei app.bzg",
-    "test": "node --check public/app.js && node --check public/live-core.js && node --test",
+    "test": "node --check public/app.js && node --check public/live-core.js && node --check public/game.js && node --check public/game-core.js && node --test",
+    "test:server": "bonezegei test/game.test.bzg",
     "local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local.ps1",
     "online": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/online.ps1",
     "local:linux": "bash scripts/run.sh local",

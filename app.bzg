@@ -7,6 +7,7 @@ var server = http(port);
 include("server/util.bzg");
 include("server/auth.bzg");
 include("server/live.bzg");
+include("server/game.bzg");
 
 function sendJson(data, status) {
     server.sendResponse(stringifyJSON(data), "application/json", status);
@@ -104,7 +105,7 @@ server.onDisconnect = function (clientId) {
     gc();
 };
 
-print("[Live Map] Server running on " + baseUrl);
+print("[Geocache] Server running on " + baseUrl);
 // Start every callback with a clean heap: Bonezegei frees live values if it collects mid-callback
 gc();
 server.run();

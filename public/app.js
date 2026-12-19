@@ -1,7 +1,7 @@
 'use strict';
 
-// Browser side of Live Map: sign-in screen, the Leaflet map, the live socket and location sharing.
-// State machines and formatting live in live-core.js.
+// Browser side of Geocache Hunt: sign-in screen, the Leaflet map, the live socket and location
+// sharing. The game screens live in game.js; state machines and formatting in live-core.js.
 (() => {
     const {
         SHARE, LINK, MAX_RETRIES, shareTransition, linkTransition, retryDelayMs,
@@ -48,7 +48,7 @@
 
     async function showSignin(message) {
         $('signin').hidden = false;
-        document.title = 'Sign in · Live Map';
+        document.title = 'Sign in · Geocache Hunt';
         if (message) {
             $('signin-error').textContent = message;
             $('signin-error').hidden = false;
@@ -71,7 +71,6 @@
 
     function startApp(me) {
         $('app').hidden = false;
-        document.title = 'Live Map';
         $('me-name').textContent = me.name;
         $('me-initial').textContent = me.name.slice(0, 1).toUpperCase();
         if (me.picture) {
@@ -95,6 +94,15 @@
         // Keeps the "updated 12 s ago" text current
         setInterval(renderPeople, 5000);
 
+        window.GameUI.init({
+            map,
+            send,
+            getFix: () => (share.status === SHARE.SHARING ? share.fix : null),
+            onView: () => {
+                renderShare();
+                renderPeople();
+            },
+        });
         renderShare();
         renderLink();
         renderPeople();
@@ -137,6 +145,7 @@
         link = linkTransition(link, event);
         if (link === before) return;
         renderLink();
+        window.GameUI.onLink(link.status === LINK.OPEN);
         if (link.status === LINK.RETRYING) {
             retryTimer = setTimeout(() => {
                 setLink({ type: 'retry' });
@@ -173,6 +182,17 @@
                 fitToPeopleOnce();
                 break;
             }
+            // Sent whenever who I may see changes, e.g. after joining or leaving an event
+            case 'people:list':
+                for (const id of [...people.keys()]) removePerson(id);
+                for (const person of data.people) upsertPerson(person, Date.now() - (data.time - person.at));
+                fitToPeopleOnce();
+                break;
+            case 'game:state':
+            case 'game:done':
+            case 'game:error':
+                window.GameUI.handle(message.t, data);
+                break;
             case 'person:moved':
                 upsertPerson(data, Date.now());
                 break;
@@ -252,6 +272,9 @@
         }));
         $('people-count').textContent = entries.length ? `(${entries.length})` : '';
         $('people-empty').hidden = entries.length > 0;
+        $('people-empty').textContent = window.GameUI.role() === 'none'
+            ? 'Join or host an event to see the people in it here.'
+            : 'Nobody else in your event is sharing yet.';
     }
 
     // ── Sharing my location ──
@@ -262,6 +285,7 @@
         if (share === before) return;
         renderShare();
         renderPeople();
+        window.GameUI.render();
     }
 
     function onShareClick() {
@@ -360,7 +384,9 @@
         switch (share.status) {
             case SHARE.OFF:
                 button.textContent = 'Share my location';
-                status.textContent = "You're not sharing. Nobody can see you on the map.";
+                status.textContent = window.GameUI.role() === 'none'
+                    ? "You're not sharing. Nobody can see you on the map."
+                    : "You're not sharing, so nobody in your event can see you.";
                 break;
             case SHARE.LOCATING:
                 button.textContent = 'Cancel';
@@ -368,7 +394,9 @@
                 break;
             case SHARE.SHARING:
                 button.textContent = 'Stop sharing';
-                status.textContent = 'Everyone signed in can see you.';
+                status.textContent = window.GameUI.role() === 'none'
+                    ? "Nobody sees you until you're in an event."
+                    : 'The people in your event can see you.';
                 coords.textContent = `${formatCoords(share.fix.lat, share.fix.lng)} · ±${Math.round(share.fix.accuracy)} m`;
                 coords.hidden = false;
                 break;
@@ -395,7 +423,7 @@
                 text.textContent = 'Connecting…';
                 break;
             case LINK.OPEN:
-                text.textContent = 'Live. Updates appear as people move.';
+                text.textContent = 'Live.';
                 break;
             case LINK.RETRYING:
                 text.textContent = `Connection lost. Retrying (${link.attempt} of ${MAX_RETRIES})…`;

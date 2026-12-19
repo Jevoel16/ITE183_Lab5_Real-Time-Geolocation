@@ -82,7 +82,7 @@ button {
     color: var(--accent-ink);
     font-weight: 600;
 }
-.primary.is-on {
+.is-on {
     background: var(--accent-soft);
     color: var(--ink);
     box-shadow: inset 0 0 0 1px var(--accent);
@@ -174,7 +174,7 @@ button {
 .me-name { font-weight: 600; overflow-wrap: anywhere; }
 
 .share { display: grid; gap: var(--space-2); }
-.share .primary { min-height: 48px; }
+.share button { min-height: 48px; }
 .share-status { color: var(--muted); min-height: 1.5em; }
 .share-status.is-error { color: var(--danger); }
 
@@ -230,7 +230,84 @@ button {
 }
 .link.is-down { color: var(--danger); }
 
+/* Game screens */
+.game { display: grid; }
+.screen { display: grid; gap: var(--space-4); }
+.screen-title {
+    font: 700 clamp(1.5rem, 3vw, 1.75rem)/1.15 var(--font-display);
+    letter-spacing: -0.01em;
+}
+.screen-status { color: var(--muted); }
+.eyebrow { font-weight: 600; color: var(--accent); margin-bottom: calc(-1 * var(--space-3)); }
+.stack { display: grid; gap: var(--space-2); }
+.stack > .primary, .stack > .quiet { margin-top: var(--space-2); }
+.screen > .primary { min-height: 48px; }
+.or { color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+label { font-weight: 600; font-size: 0.875rem; }
+input, textarea, select {
+    font: inherit;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    background: var(--bg);
+    color: var(--ink);
+    width: 100%;
+}
+textarea { resize: vertical; }
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
+.field-error { color: var(--danger); font-size: 0.875rem; }
+.field-error:focus { outline: none; }
+.code-input {
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.join-code { display: flex; align-items: baseline; gap: var(--space-3); color: var(--muted); }
+.code {
+    font: 700 1.75rem/1 var(--font-mono);
+    letter-spacing: 0.12em;
+    color: var(--ink);
+    user-select: all;
+}
+
+.hint {
+    font: 600 1.125rem/1.45 var(--font);
+    padding-left: var(--space-3);
+    border-left: 3px solid var(--accent);
+}
+
+.block { display: grid; gap: var(--space-2); }
+.block-title { font: 600 0.875rem/1.4 var(--font); color: var(--muted); }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: var(--space-3);
+    min-height: 44px;
+    padding: 0 var(--space-3);
+}
+.row.is-me { background: var(--accent-soft); border-radius: var(--radius-s); }
+.row-name { font-weight: 600; overflow-wrap: anywhere; }
+.row-meta { font-family: var(--font-mono); font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.row-actions { grid-column: 1 / -1; display: flex; gap: var(--space-2); }
+.row-actions:empty { display: none; }
+.small { min-height: 44px; padding: 0 var(--space-3); font-size: 0.875rem; }
+
+.station-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-6); }
+.station { display: grid; gap: var(--space-2); }
+.station-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.station-name { font: 600 1rem/1.3 var(--font); margin: 0; }
+
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+
 /* Leaflet draws these as SVG; CSS beats its fill attributes */
+.leaflet-interactive.station-pin, .station-pin { fill: var(--ink); fill-opacity: 1; stroke: white; stroke-width: 2; }
+.station-area { fill: var(--ink); fill-opacity: 0.06; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; }
+.clue-area { fill: var(--accent); fill-opacity: 0.1; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 6; }
 .leaflet-interactive.pin { stroke: white; stroke-width: 3; fill-opacity: 1; }
 .leaflet-interactive.pin-other { fill: var(--others); }
 .leaflet-interactive.pin-me { fill: var(--accent); }

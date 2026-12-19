@@ -1,0 +1,142 @@
+// Server game logic with the sockets stubbed out. Run: npm run test:server (Windows, needs bzg install)
+include("lib/http.bzg");
+include("server/util.bzg");
+
+// Only used for generateSessionToken; the server never runs
+var server = http(3699);
+var MAX_SLOTS = 4;
+var slotUsers = [];
+var fixes = [];
+var sent = [];
+for (var s = 0; s < MAX_SLOTS; s++) {
+    slotUsers[s] = null;
+    fixes[s] = null;
+}
+var Live = {};
+var Game = {};
+Live.sendTo = function (slot, event, data) {
+    Util.push(sent, {slot: slot, t: event, d: data});
+};
+Live.visibleTo = function (key) {
+    return [];
+};
+
+include("server/game.bzg");
+
+var failures = 0;
+function check(name, ok) {
+    if (ok) {
+        print("ok   " + name);
+    } else {
+        print("FAIL " + name);
+        failures = failures + 1;
+    }
+}
+
+// The last message of a type sent to a slot
+function last(slot, event) {
+    var found = null;
+    for (var i = 0; i < sent.size; i++) {
+        if (sent[i].slot == slot && sent[i].t == event) {
+            found = sent[i].d;
+        }
+    }
+    return found;
+}
+
+// Event table: every allowed transition and some rejected ones
+check("event lobby start", Game.next(Game.EVENT_TABLE, "lobby", "start") == "running");
+check("event lobby cancel", Game.next(Game.EVENT_TABLE, "lobby", "cancel") == "gone");
+check("event running end", Game.next(Game.EVENT_TABLE, "running", "end") == "finished");
+check("event finished close", Game.next(Game.EVENT_TABLE, "finished", "close") == "gone");
+check("event rejects running start", Util.isNull(Game.next(Game.EVENT_TABLE, "running", "start")));
+check("event rejects lobby end", Util.isNull(Game.next(Game.EVENT_TABLE, "lobby", "end")));
+
+// Player table
+check("player approve", Game.next(Game.PLAYER_TABLE, "requested", "approve") == "approved");
+check("player decline", Game.next(Game.PLAYER_TABLE, "requested", "decline") == "declined");
+check("player start", Game.next(Game.PLAYER_TABLE, "approved", "start") == "playing");
+check("player find", Game.next(Game.PLAYER_TABLE, "playing", "find") == "playing");
+check("player finish", Game.next(Game.PLAYER_TABLE, "playing", "finish") == "finished");
+check("player leave", Game.next(Game.PLAYER_TABLE, "declined", "leave") == "gone");
+check("player rejects declined approve", Util.isNull(Game.next(Game.PLAYER_TABLE, "declined", "approve")));
+check("player rejects requested start", Util.isNull(Game.next(Game.PLAYER_TABLE, "requested", "start")));
+
+// Codes and distance
+check("code ok", Game.cleanCode("K7Q2") == "K7Q2");
+check("code rejects lowercase", Util.isNull(Game.cleanCode("k7q2")));
+check("code rejects short", Util.isNull(Game.cleanCode("AB")));
+check("code rejects dash", Util.isNull(Game.cleanCode("AB-12")));
+check("cos 60", Game.cosDeg(60) > 0.4999 && Game.cosDeg(60) < 0.5001);
+var here = {lat: 8.2280, lng: 124.2452};
+check("within 20 m north", Game.within(here, {lat: 8.22818, lng: 124.2452}, 25));
+check("not within 40 m east", !Game.within(here, {lat: 8.2280, lng: 124.24556}, 30));
+
+// A whole game: host in slot 0, player in slot 1
+slotUsers[0] = {key: "github:1", name: "Host", picture: null};
+slotUsers[1] = {key: "google:2", name: "Ana", picture: null};
+var a = {lat: 8.2280, lng: 124.2452, hintLat: 8.22805, hintLng: 124.2452, radius: 30, hint: "Under the bench", code: "BENCH1"};
+var b = {lat: 8.2300, lng: 124.2452, hintLat: 8.2300, hintLng: 124.24525, radius: 30, hint: "In the fountain", code: "FOUNT2"};
+
+Game.handle(0, "game:create", {name: "Campus hunt", stations: [a]});
+check("create rejects one station", last(0, "game:error").action == "create");
+var far = {lat: 8.2280, lng: 124.2452, hintLat: 8.2290, hintLng: 124.2452, radius: 30, hint: "x", code: "FARX1"};
+Game.handle(0, "game:create", {name: "Campus hunt", stations: [far, b]});
+check("create rejects hint circle off the spot", Game.eventOf("github:1") < 0);
+
+Game.handle(0, "game:create", {name: "Campus hunt", stations: [a, b]});
+var hostView = last(0, "game:state");
+check("create makes a lobby", hostView.role == "host" && hostView.event.status == "lobby");
+check("join code has 5 letters", hostView.event.code.size == 5);
+
+Game.handle(1, "game:join", {code: "ZZZZZ"});
+check("join rejects a wrong code", last(1, "game:error").action == "join");
+Game.handle(1, "game:join", {code: hostView.event.code});
+check("join waits for the host", last(1, "game:state").status == "requested");
+check("requested player can't see the host", !Game.canSee("google:2", "github:1"));
+
+var playerId = last(0, "game:state").event.players[0].id;
+Game.handle(1, "game:approve", {id: playerId});
+check("only the host approves", last(1, "game:error").action == "approve");
+Game.handle(0, "game:approve", {id: playerId});
+check("approved", last(1, "game:state").status == "approved");
+check("host sees the player", Game.canSee("github:1", "google:2"));
+check("player sees the host", Game.canSee("google:2", "github:1"));
+Game.handle(0, "game:approve", {id: playerId});
+check("approve twice is rejected", last(0, "game:error").action == "approve");
+
+Game.handle(0, "game:start", {});
+var view = last(1, "game:state");
+check("start gives the first clue", view.status == "playing" && view.clue.number == 1 && !view.clue.final);
+check("clue hides the code", Util.isNull(Util.field(view.clue, "code")));
+
+Game.handle(1, "game:found", {code: "BENCH1"});
+check("found needs a location", last(1, "game:error").action == "found");
+fixes[1] = {lat: 8.2290, lng: 124.2452, accuracy: 10, at: millis()};
+Game.handle(1, "game:found", {code: "BENCH1"});
+check("found rejects the wrong place", Game.viewFor("google:2").found == 0);
+fixes[1] = {lat: 8.22802, lng: 124.2452, accuracy: 10, at: millis()};
+events[0].players[0].nextTryAt = 0;
+Game.handle(1, "game:found", {code: "WRONG1"});
+check("found rejects the wrong code", Game.viewFor("google:2").found == 0);
+events[0].players[0].nextTryAt = 0;
+Game.handle(1, "game:found", {code: "BENCH1"});
+view = last(1, "game:state");
+check("found moves to the final station", view.found == 1 && view.clue.final);
+
+fixes[1] = {lat: 8.2300, lng: 124.2452, accuracy: 10, at: millis()};
+Game.handle(1, "game:found", {code: "FOUNT2"});
+view = last(1, "game:state");
+check("final station finishes", view.status == "finished" && view.event.winner == "Ana");
+
+Game.handle(0, "game:end", {});
+check("end finishes the event", last(0, "game:state").event.status == "finished");
+Game.handle(0, "game:close", {});
+check("close removes the event", last(0, "game:state").role == "none" && last(1, "game:state").role == "none");
+
+print("");
+if (failures == 0) {
+    print("All game checks passed.");
+} else {
+    print(failures + " game check(s) failed.");
+}

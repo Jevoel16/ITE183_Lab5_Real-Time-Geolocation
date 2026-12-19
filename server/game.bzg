@@ -1,0 +1,491 @@
+// Geocache events, kept in memory only. A host places stations in order; each has a hint
+// for a hidden item with a code written on it. Players join with the event code, the host
+// approves them, and each player must stand at their current station and type its code.
+// Codes never leave the server except to the host. docs/state-machines.md has both tables.
+// Game itself is declared in server/live.bzg, which must be included first.
+
+var MIN_STATIONS = 2;
+var MAX_STATIONS = 10;
+var MIN_RADIUS = 10;
+var MAX_RADIUS = 200;
+var MAX_NAME = 60;
+var MAX_HINT = 280;
+// A fix older than this can't prove where the player is
+var FIX_MAX_AGE_MS = 30000;
+// GPS error the server forgives on top of the station radius
+var MAX_ACCURACY_SLACK = 25;
+var WRONG_WAIT_MS = 3000;
+var CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+// Join codes skip I, L, O and 0/1 lookalikes
+var JOIN_CHARS = "ABCDEFGHJKMNPQRS";
+var HEX_CHARS = "0123456789abcdef";
+var PI = 3.141592653589793;
+var METERS_PER_DEG = 111320;
+
+// "gone" means the record is removed
+Game.EVENT_TABLE = {
+    lobby: {start: "running", cancel: "gone"},
+    running: {end: "finished"},
+    finished: {close: "gone"}
+};
+Game.PLAYER_TABLE = {
+    requested: {approve: "approved", decline: "declined", leave: "gone"},
+    approved: {start: "playing", leave: "gone"},
+    playing: {find: "playing", finish: "finished", leave: "gone"},
+    declined: {leave: "gone"},
+    finished: {leave: "gone"}
+};
+
+var events = [];
+var nextPlayerSeq = 1;
+
+// The next status, or null when the table doesn't allow it
+Game.next = function (table, status, action) {
+    var row = Util.field(table, status);
+    if (Util.isNull(row)) {
+        return null;
+    }
+    var next = Util.field(row, action);
+    if (!Util.isString(next)) {
+        return null;
+    }
+    return next;
+};
+
+Game.indexIn = function (text, ch) {
+    for (var i = 0; i < text.size; i++) {
+        if (substr(text, i, 1) == ch) {
+            return i;
+        }
+    }
+    return -1;
+};
+
+// Item codes arrive uppercased from the browser; anything else is rejected
+Game.cleanCode = function (value) {
+    var code = Util.own(value);
+    if (Util.isNull(code) || code.size < 3 || code.size > 12) {
+        return null;
+    }
+    for (var i = 0; i < code.size; i++) {
+        if (Game.indexIn(CODE_CHARS, substr(code, i, 1)) < 0) {
+            return null;
+        }
+    }
+    return code;
+};
+
+Game.cleanText = function (value, max) {
+    var text = Util.own(value);
+    if (Util.isNull(text) || text.size == 0 || text.size > max) {
+        return null;
+    }
+    return text;
+};
+
+// Taylor series; BSL has no trig. Off by under 0.3% at the poles, far less at our latitudes.
+Game.cosDeg = function (deg) {
+    var x = deg * PI / 180;
+    var x2 = x * x;
+    return 1 - x2 / 2 + x2 * x2 / 24 - x2 * x2 * x2 / 720 + x2 * x2 * x2 * x2 / 40320;
+};
+
+// Flat-earth distance check, exact enough for a few hundred metres
+Game.within = function (a, b, meters) {
+    var dy = (b.lat - a.lat) * METERS_PER_DEG;
+    var dx = (b.lng - a.lng) * METERS_PER_DEG * Game.cosDeg(a.lat);
+    return dx * dx + dy * dy <= meters * meters;
+};
+
+Game.readStation = function (data) {
+    var lat = Util.field(data, "lat");
+    var lng = Util.field(data, "lng");
+    var hintLat = Util.field(data, "hintLat");
+    var hintLng = Util.field(data, "hintLng");
+    var radius = Util.field(data, "radius");
+    if (!Util.isNumberIn(lat, -90, 90) || !Util.isNumberIn(lng, -180, 180) ||
+        !Util.isNumberIn(hintLat, -90, 90) || !Util.isNumberIn(hintLng, -180, 180) ||
+        !Util.isNumberIn(radius, MIN_RADIUS, MAX_RADIUS)) {
+        return null;
+    }
+    var hint = Game.cleanText(Util.field(data, "hint"), MAX_HINT);
+    var code = Game.cleanCode(Util.field(data, "code"));
+    if (Util.isNull(hint) || Util.isNull(code)) {
+        return null;
+    }
+    var station = {lat: lat, lng: lng, hintLat: hintLat, hintLng: hintLng, radius: radius, hint: hint, code: code};
+    // The circle players see must still contain the real spot
+    var center = {lat: hintLat, lng: hintLng};
+    if (!Game.within(station, center, radius)) {
+        return null;
+    }
+    return station;
+};
+
+Game.joinCode = function () {
+    var code = "";
+    while (code == "" || Game.eventIndexByCode(code) >= 0) {
+        var token = Util.own(server.generateSessionToken());
+        code = "";
+        for (var i = 0; i < 5; i++) {
+            code = code + substr(JOIN_CHARS, Game.indexIn(HEX_CHARS, substr(token, i, 1)), 1);
+        }
+    }
+    return code;
+};
+
+Game.eventIndexByCode = function (code) {
+    for (var i = 0; i < events.size; i++) {
+        if (events[i].code == code) {
+            return i;
+        }
+    }
+    return -1;
+};
+
+Game.playerIndex = function (ev, key) {
+    for (var i = 0; i < ev.players.size; i++) {
+        if (ev.players[i].key == key) {
+            return i;
+        }
+    }
+    return -1;
+};
+
+Game.playerIndexById = function (ev, id) {
+    for (var i = 0; i < ev.players.size; i++) {
+        if (ev.players[i].id == id) {
+            return i;
+        }
+    }
+    return -1;
+};
+
+// The event a user hosts or plays in, or -1. Plain numbers on purpose: a small object
+// returned from here lost its fields later in the same callback.
+Game.eventOf = function (key) {
+    for (var i = 0; i < events.size; i++) {
+        if (events[i].hostKey == key || Game.playerIndex(events[i], key) >= 0) {
+            return i;
+        }
+    }
+    return -1;
+};
+
+// Host and players past the request stage see each other's pins; nobody else does
+Game.isActive = function (ev, key) {
+    if (ev.hostKey == key) {
+        return true;
+    }
+    var p = Game.playerIndex(ev, key);
+    return p >= 0 && ev.players[p].status != "requested" && ev.players[p].status != "declined";
+};
+
+Game.canSee = function (viewerKey, subjectKey) {
+    var e = Game.eventOf(viewerKey);
+    if (e < 0) {
+        return false;
+    }
+    var ev = events[e];
+    if (!Game.isActive(ev, viewerKey) || !Game.isActive(ev, subjectKey)) {
+        return false;
+    }
+    return ev.hostKey == viewerKey || ev.hostKey == subjectKey;
+};
+
+// ── Views sent to each browser ──
+
+Game.board = function (ev) {
+    var list = [];
+    for (var i = 0; i < ev.players.size; i++) {
+        var p = ev.players[i];
+        if (p.status == "playing" || p.status == "finished") {
+            Util.push(list, {id: p.id, name: p.name, found: p.found, elapsedMs: p.elapsedMs});
+        }
+    }
+    return list;
+};
+
+Game.hostView = function (ev) {
+    var players = [];
+    for (var i = 0; i < ev.players.size; i++) {
+        var p = ev.players[i];
+        Util.push(players, {id: p.id, name: p.name, status: p.status, found: p.found, elapsedMs: p.elapsedMs});
+    }
+    var info = {code: ev.code, name: ev.name, status: ev.status, total: ev.stations.size,
+        stations: ev.stations, winner: ev.winner};
+    info.players = players;
+    return {role: "host", event: info};
+};
+
+Game.playerView = function (ev, p) {
+    var clue = null;
+    if (p.status == "playing" && ev.status == "running") {
+        var s = ev.stations[p.found];
+        clue = {number: p.found + 1, hint: s.hint, lat: s.hintLat, lng: s.hintLng, radius: s.radius,
+            final: p.found == ev.stations.size - 1};
+    }
+    var board = Game.board(ev);
+    var info = {name: ev.name, status: ev.status, hostName: ev.hostName, total: ev.stations.size,
+        winner: ev.winner, winnerId: ev.winnerId};
+    return {role: "player", id: p.id, status: p.status, found: p.found, elapsedMs: p.elapsedMs,
+        event: info, clue: clue, board: board};
+};
+
+Game.viewFor = function (key) {
+    var e = Game.eventOf(key);
+    if (e < 0) {
+        return {role: "none"};
+    }
+    var ev = events[e];
+    if (ev.hostKey == key) {
+        return Game.hostView(ev);
+    }
+    return Game.playerView(ev, ev.players[Game.playerIndex(ev, key)]);
+};
+
+// ── Sending ──
+
+Game.sendUser = function (key, event, data) {
+    for (var i = 0; i < MAX_SLOTS; i++) {
+        if (!Util.isNull(slotUsers[i]) && slotUsers[i].key == key) {
+            Live.sendTo(i, event, data);
+        }
+    }
+};
+
+// Fresh game state and visible pins for one user
+Game.refresh = function (key) {
+    var view = Game.viewFor(key);
+    Game.sendUser(key, "game:state", view);
+    var people = Live.visibleTo(key);
+    Game.sendUser(key, "people:list", {people: people, time: millis()});
+};
+
+Game.refreshEvent = function (ev) {
+    Game.refresh(ev.hostKey);
+    for (var i = 0; i < ev.players.size; i++) {
+        Game.refresh(ev.players[i].key);
+    }
+};
+
+Game.fail = function (slot, action, message) {
+    Live.sendTo(slot, "game:error", {action: action, message: message});
+};
+
+Game.done = function (slot, action) {
+    Live.sendTo(slot, "game:done", {action: action});
+};
+
+// ── Actions ──
+
+Game.create = function (slot, user, data) {
+    if (Game.eventOf(user.key) >= 0) {
+        Game.fail(slot, "create", "You're already in an event. Leave it first.");
+        return;
+    }
+    var name = Game.cleanText(Util.field(data, "name"), MAX_NAME);
+    var list = Util.field(data, "stations");
+    if (Util.isNull(name) || list.type != "array" || list.size < MIN_STATIONS || list.size > MAX_STATIONS) {
+        Game.fail(slot, "create", "An event needs a name and 2 to 10 stations.");
+        return;
+    }
+    var stations = [];
+    for (var i = 0; i < list.size; i++) {
+        var station = Game.readStation(list[i]);
+        if (Util.isNull(station)) {
+            Game.fail(slot, "create", "Station " + (i + 1) + " is missing its hint or code, or its radius is out of range.");
+            return;
+        }
+        Util.push(stations, station);
+    }
+    var code = Game.joinCode();
+    Util.push(events, {code: code, name: name, hostKey: user.key, hostName: user.name,
+        status: "lobby", stations: stations, players: [], startedAt: 0, winner: null, winnerId: null});
+    Game.done(slot, "create");
+    Game.refresh(user.key);
+};
+
+Game.join = function (slot, user, data) {
+    if (Game.eventOf(user.key) >= 0) {
+        Game.fail(slot, "join", "You're already in an event. Leave it first.");
+        return;
+    }
+    var code = Game.cleanCode(Util.field(data, "code"));
+    var index = -1;
+    if (!Util.isNull(code)) {
+        index = Game.eventIndexByCode(code);
+    }
+    if (index < 0 || events[index].status == "finished") {
+        Game.fail(slot, "join", "No open event has that code. Check it with the host.");
+        return;
+    }
+    var ev = events[index];
+    var id = "u" + nextPlayerSeq;
+    nextPlayerSeq = nextPlayerSeq + 1;
+    Util.push(ev.players, {id: id, key: user.key, name: user.name, status: "requested",
+        found: 0, elapsedMs: 0, nextTryAt: 0});
+    Game.done(slot, "join");
+    Game.refreshEvent(ev);
+};
+
+// Host-only actions on one player: approve, decline
+Game.decide = function (slot, user, data, action) {
+    var e = Game.eventOf(user.key);
+    if (e < 0 || events[e].hostKey != user.key) {
+        Game.fail(slot, action, "Only the host can do that.");
+        return;
+    }
+    var ev = events[e];
+    var p = Game.playerIndexById(ev, Util.own(Util.field(data, "id")));
+    if (p < 0) {
+        Game.fail(slot, action, "That player has left.");
+        return;
+    }
+    var next = Game.next(Game.PLAYER_TABLE, ev.players[p].status, action);
+    if (Util.isNull(next) || ev.status == "finished") {
+        Game.fail(slot, action, "That player was already answered.");
+        return;
+    }
+    ev.players[p].status = next;
+    // Let in after the start: straight to the first station
+    if (next == "approved" && ev.status == "running") {
+        ev.players[p].status = "playing";
+    }
+    Game.refreshEvent(ev);
+};
+
+// Host-only actions on the event: start, end, cancel, close
+Game.hostAction = function (slot, user, action) {
+    var e = Game.eventOf(user.key);
+    if (e < 0 || events[e].hostKey != user.key) {
+        Game.fail(slot, action, "Only the host can do that.");
+        return;
+    }
+    var ev = events[e];
+    var next = Game.next(Game.EVENT_TABLE, ev.status, action);
+    if (Util.isNull(next)) {
+        Game.fail(slot, action, "The event can't do that right now.");
+        return;
+    }
+    if (next == "gone") {
+        Game.remove(e);
+        return;
+    }
+    ev.status = next;
+    if (next == "running") {
+        ev.startedAt = millis();
+        for (var i = 0; i < ev.players.size; i++) {
+            var after = Game.next(Game.PLAYER_TABLE, ev.players[i].status, "start");
+            if (!Util.isNull(after)) {
+                ev.players[i].status = after;
+            }
+        }
+    }
+    Game.refreshEvent(ev);
+};
+
+// Everyone in a removed event goes back to the start screen
+Game.remove = function (index) {
+    var ev = events[index];
+    var kept = [];
+    for (var i = 0; i < events.size; i++) {
+        if (i != index) {
+            Util.push(kept, events[i]);
+        }
+    }
+    events = kept;
+    Game.refresh(ev.hostKey);
+    for (var j = 0; j < ev.players.size; j++) {
+        Game.refresh(ev.players[j].key);
+    }
+};
+
+Game.leave = function (slot, user) {
+    var e = Game.eventOf(user.key);
+    if (e < 0 || events[e].hostKey == user.key) {
+        Game.fail(slot, "leave", "Hosts end or cancel the event instead.");
+        return;
+    }
+    var ev = events[e];
+    var me = Game.playerIndex(ev, user.key);
+    var kept = [];
+    for (var i = 0; i < ev.players.size; i++) {
+        if (i != me) {
+            Util.push(kept, ev.players[i]);
+        }
+    }
+    ev.players = kept;
+    Game.refresh(user.key);
+    Game.refreshEvent(ev);
+};
+
+Game.found = function (slot, user, data) {
+    var e = Game.eventOf(user.key);
+    if (e < 0 || events[e].hostKey == user.key) {
+        Game.fail(slot, "found", "You're not playing in an event.");
+        return;
+    }
+    var ev = events[e];
+    var p = ev.players[Game.playerIndex(ev, user.key)];
+    if (ev.status != "running" || p.status != "playing") {
+        Game.fail(slot, "found", "The hunt isn't running for you right now.");
+        return;
+    }
+    var now = millis();
+    if (now < p.nextTryAt) {
+        Game.fail(slot, "found", "Wait a few seconds before trying again.");
+        return;
+    }
+    var fix = fixes[slot];
+    if (Util.isNull(fix) || now - fix.at > FIX_MAX_AGE_MS) {
+        Game.fail(slot, "found", "Share your location first, so the station can check you're there.");
+        return;
+    }
+    var station = ev.stations[p.found];
+    var slack = fix.accuracy;
+    if (slack > MAX_ACCURACY_SLACK) {
+        slack = MAX_ACCURACY_SLACK;
+    }
+    var code = Game.cleanCode(Util.field(data, "code"));
+    if (!Game.within(station, fix, station.radius + slack)) {
+        p.nextTryAt = now + WRONG_WAIT_MS;
+        Game.fail(slot, "found", "You're not at this station yet. Follow the hint and try again there.");
+        return;
+    }
+    if (Util.isNull(code) || code != station.code) {
+        p.nextTryAt = now + WRONG_WAIT_MS;
+        Game.fail(slot, "found", "That code doesn't match this station's item.");
+        return;
+    }
+    p.found = p.found + 1;
+    if (p.found == ev.stations.size) {
+        p.status = Game.next(Game.PLAYER_TABLE, p.status, "finish");
+        p.elapsedMs = now - ev.startedAt;
+        if (Util.isNull(ev.winner)) {
+            ev.winner = p.name;
+            ev.winnerId = p.id;
+        }
+    }
+    Game.done(slot, "found");
+    Game.refreshEvent(ev);
+};
+
+Game.handle = function (slot, event, data) {
+    var user = slotUsers[slot];
+    if (event == "game:create") {
+        Game.create(slot, user, data);
+    } else if (event == "game:join") {
+        Game.join(slot, user, data);
+    } else if (event == "game:approve") {
+        Game.decide(slot, user, data, "approve");
+    } else if (event == "game:decline") {
+        Game.decide(slot, user, data, "decline");
+    } else if (event == "game:start" || event == "game:end" || event == "game:cancel" || event == "game:close") {
+        Game.hostAction(slot, user, substr(event, 5, event.size - 5));
+    } else if (event == "game:leave") {
+        Game.leave(slot, user);
+    } else if (event == "game:found") {
+        Game.found(slot, user, data);
+    }
+};

@@ -1,6 +1,8 @@
 # State machines
 
-Both live in `public/live-core.js` and are tested in `test/live-core.test.js`. `public/app.js` changes them only through `shareTransition` and `linkTransition`, and renders each with an exhaustive `switch`. An event that isn't in the table returns the same state object, so nothing changes.
+The browser's two live machines are in `public/live-core.js`, tested in `test/live-core.test.js`. `public/app.js` changes them only through `shareTransition` and `linkTransition`, and renders each with an exhaustive `switch`. An event that isn't in the table returns the same state object, so nothing changes.
+
+The game's two record lifecycles are owned by the server in `server/game.bzg` (`Game.EVENT_TABLE`, `Game.PLAYER_TABLE`, read through `Game.next`) and tested in `test/game.test.bzg` (`npm run test:server`, Windows only). The browser never changes them: it sends a request and renders the `game:state` it gets back.
 
 ## Sharing my location
 
@@ -28,3 +30,43 @@ States: `connecting` (holds `attempt`), `open`, `retrying` (holds `attempt`), `o
 | offline | | | connecting (attempt 0) |
 
 `opened` fires on the server's `live:hello`, not on the socket's open event, because the server closes sockets with no session right after the handshake. Retries wait 1, 2, 4, 8 and 16 seconds. On `offline` the page checks `/api/me` and sends the user back to sign-in if the session expired.
+
+## Event (server)
+
+States: `lobby`, `running`, `finished`. `gone` means the event is removed and everyone in it goes back to the start screen.
+
+| From | start | end | cancel | close |
+|---|---|---|---|---|
+| lobby | running | | gone | |
+| running | | finished | | |
+| finished | | | | gone |
+
+Only the host can send these. `start` also moves every `approved` player to `playing`.
+
+## Player in an event (server)
+
+States: `requested`, `approved`, `declined`, `playing` (holds `found`, the number of stations cleared), `finished` (holds `elapsedMs`).
+
+| From | approve | decline | start | find | finish | leave |
+|---|---|---|---|---|---|---|
+| requested | approved | declined | | | | gone |
+| approved | | | playing | | | gone |
+| playing | | | | playing | finished | gone |
+| declined | | | | | | gone |
+| finished | | | | | | gone |
+
+`approve` and `decline` come from the host. A player let in while the event is `running` goes straight to `playing`. `find` and `finish` happen only when the code matches the current station and the player's last fix (under 30 s old) is inside the station radius plus up to 25 m of GPS error. A wrong guess blocks the next one for 3 seconds.
+
+## Game request (browser)
+
+Lives in `public/game-core.js`, tested in `test/game-core.test.js`. Each form (create, join, found) has its own copy in `public/game.js`.
+
+States: `idle`, `sending`, `failed` (holds `message`).
+
+| From | send | done | fail | edit |
+|---|---|---|---|---|
+| idle | sending | | | |
+| sending | | idle | failed | |
+| failed | sending | | | idle |
+
+`done` and `fail` come from the server's `game:done` and `game:error`. A dropped socket fails every request in flight.

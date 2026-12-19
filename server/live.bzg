@@ -1,7 +1,11 @@
 // Who is connected and where they are. Every message is JSON {t: event, d: payload}
-// in both directions (public/live-core.js lists them).
+// in both directions (public/live-core.js lists them). Pins only reach people in the
+// same event (Game.canSee in server/game.bzg).
 
 var Live = {};
+// Filled in by server/game.bzg. Declared here because a BSL function only sees globals
+// declared before it, and Live calls Game while Game calls Live.
+var Game = {};
 
 var MAX_SLOTS = 64;
 // Updates closer together than this are dropped, so one phone can't flood everyone
@@ -27,10 +31,12 @@ Live.sendTo = function (slot, event, data) {
     server.send(slot, Live.message(event, data));
 };
 
-Live.sendOthers = function (skipSlot, event, data) {
+// Every other socket whose user may see this slot's pin
+Live.sendWatchers = function (fromSlot, event, data) {
     var text = Live.message(event, data);
+    var subject = slotUsers[fromSlot].key;
     for (var i = 0; i < MAX_SLOTS; i++) {
-        if (i != skipSlot && !Util.isNull(slotUsers[i])) {
+        if (i != fromSlot && !Util.isNull(slotUsers[i]) && Game.canSee(slotUsers[i].key, subject)) {
             server.send(i, text);
         }
     }
@@ -43,10 +49,11 @@ Live.person = function (slot) {
         lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy, at: fix.at};
 };
 
-Live.sharingList = function () {
+Live.visibleTo = function (key) {
     var list = [];
     for (var i = 0; i < MAX_SLOTS; i++) {
-        if (!Util.isNull(slotUsers[i]) && !Util.isNull(fixes[i])) {
+        if (!Util.isNull(slotUsers[i]) && !Util.isNull(fixes[i]) && slotUsers[i].key != key &&
+            Game.canSee(key, slotUsers[i].key)) {
             Util.push(list, Live.person(i));
         }
     }
@@ -71,8 +78,10 @@ Live.join = function (slot, user) {
     fixes[slot] = null;
     lastUpdate[slot] = 0;
     // Built first: calling a script function inside an object literal corrupts the literal in BSL
-    var people = Live.sharingList();
+    var people = Live.visibleTo(user.key);
     Live.sendTo(slot, "live:hello", {selfId: slotIds[slot], people: people, time: millis()});
+    var view = Game.viewFor(user.key);
+    Live.sendTo(slot, "game:state", view);
 };
 
 Live.update = function (slot, data) {
@@ -87,13 +96,13 @@ Live.update = function (slot, data) {
     }
     lastUpdate[slot] = now;
     fixes[slot] = fix;
-    Live.sendOthers(slot, "person:moved", Live.person(slot));
+    Live.sendWatchers(slot, "person:moved", Live.person(slot));
 };
 
 Live.stop = function (slot) {
     if (!Util.isNull(fixes[slot])) {
         fixes[slot] = null;
-        Live.sendOthers(slot, "person:left", {id: slotIds[slot]});
+        Live.sendWatchers(slot, "person:left", {id: slotIds[slot]});
     }
 };
 
@@ -108,5 +117,7 @@ Live.handle = function (slot, event, data) {
         Live.update(slot, data);
     } else if (event == "location:stop") {
         Live.stop(slot);
+    } else if (Util.startsWith(event, "game:")) {
+        Game.handle(slot, event, data);
     }
 };

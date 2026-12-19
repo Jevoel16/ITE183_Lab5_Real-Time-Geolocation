@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>Live Map</title>
+    <title>Geocache Hunt</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <link rel="stylesheet" href="/style.css">
@@ -16,17 +16,17 @@
         <p id="boot" class="boot" role="status">Loading…</p>
 
         <section id="signin" class="signin" aria-labelledby="signin-title" hidden>
-            <h1 id="signin-title">Live Map</h1>
-            <p class="lead">Share where you are and see everyone else who is signed in, moving on one map as it happens.</p>
+            <h1 id="signin-title">Geocache Hunt</h1>
+            <p class="lead">Host a hunt with stations around campus, or join one. Each station hides one item, and its hint is all you get.</p>
             <div id="providers" class="providers"></div>
             <p id="no-providers" class="note" hidden>No sign-in option is set up yet. Add your OAuth keys to config.bzg and restart the server.</p>
             <p id="signin-error" class="error" role="alert" hidden></p>
         </section>
 
-        <section id="app" class="app" aria-label="Live map" hidden>
-            <div id="map" class="map" role="region" aria-label="Map of everyone sharing"></div>
+        <section id="app" class="app" aria-label="Geocache Hunt" hidden>
+            <div id="map" class="map" role="region" aria-label="Map of your event"></div>
 
-            <aside class="panel" aria-label="People">
+            <aside class="panel" aria-label="Event">
                 <header class="me">
                     <img id="me-picture" class="avatar" alt="" width="40" height="40" hidden>
                     <span id="me-initial" class="avatar initial" aria-hidden="true"></span>
@@ -34,15 +34,93 @@
                     <button id="logout" type="button" class="quiet">Sign out</button>
                 </header>
 
+
+                <div id="game" class="game">
+                    <section data-screen="start" class="screen" aria-labelledby="start-title" hidden>
+                        <h1 id="start-title" class="screen-title">Join a hunt</h1>
+                        <form id="join-form" class="stack" novalidate>
+                            <label for="join-code">Event code</label>
+                            <input id="join-code" class="code-input" name="code" autocomplete="off" autocapitalize="characters"
+                                spellcheck="false" maxlength="14" data-error="join-error">
+                            <p id="join-error" class="field-error" hidden></p>
+                            <button type="submit" class="primary">Ask to join</button>
+                        </form>
+                        <p class="or">Running one yourself? <button id="host-new" type="button" class="quiet">Host an event</button></p>
+                    </section>
+
+                    <section data-screen="host-setup" class="screen" aria-labelledby="setup-title" hidden>
+                        <h1 id="setup-title" class="screen-title">New event</h1>
+                        <form id="setup-form" class="stack" novalidate>
+                            <label for="event-name">Event name</label>
+                            <input id="event-name" name="name" maxlength="60" autocomplete="off" data-error="event-name-error">
+                            <p id="event-name-error" class="field-error" hidden></p>
+
+                            <p class="note">Tap the map where each item is hidden, or stand there and add it. Players go in order, and the last station is the final one.</p>
+                            <button id="add-here" type="button" class="quiet">Add a station where I am</button>
+                            <ol id="station-list" class="station-list"></ol>
+                            <p id="stations-error" class="field-error" tabindex="-1" hidden></p>
+
+                            <p id="create-error" class="error" role="alert" hidden></p>
+                            <button id="create" type="submit" class="primary">Create event</button>
+                            <button id="setup-cancel" type="button" class="quiet">Cancel</button>
+                        </form>
+                    </section>
+
+                    <section data-screen="host" class="screen" aria-labelledby="host-title" hidden>
+                        <h1 id="host-title" class="screen-title"></h1>
+                        <p id="host-status" class="screen-status"></p>
+                        <p id="host-code-row" class="join-code">Join code <span id="host-code" class="code"></span></p>
+
+                        <div id="requests-block" class="block">
+                            <h2 class="block-title">Asking to join <span id="requests-count" class="count"></span></h2>
+                            <ul id="requests" class="rows"></ul>
+                            <p id="requests-empty" class="empty">Nobody yet. Give players the code above.</p>
+                        </div>
+
+                        <div class="block">
+                            <h2 class="block-title">Players <span id="players-count" class="count"></span></h2>
+                            <ol id="host-board" class="rows board"></ol>
+                            <p id="host-board-empty" class="empty">No players let in yet.</p>
+                        </div>
+
+                        <p id="host-error" class="error" role="alert" hidden></p>
+                        <button id="host-primary" type="button" class="primary"></button>
+                        <button id="host-secondary" type="button" class="quiet"></button>
+                    </section>
+
+                    <section data-screen="player" class="screen" aria-labelledby="player-title" hidden>
+                        <p id="player-event" class="eyebrow"></p>
+                        <h1 id="player-title" class="screen-title"></h1>
+                        <p id="player-status" class="screen-status"></p>
+
+                        <form id="found-form" class="stack" novalidate hidden>
+                            <p id="clue-hint" class="hint"></p>
+                            <label for="found-code">Code on the item</label>
+                            <input id="found-code" class="code-input" name="code" autocomplete="off" autocapitalize="characters"
+                                spellcheck="false" maxlength="14" data-error="found-error">
+                            <p id="found-error" class="field-error" hidden></p>
+                            <button id="found-submit" type="submit" class="primary">I found it</button>
+                        </form>
+
+                        <div id="player-board-block" class="block" hidden>
+                            <h2 class="block-title">Leaderboard</h2>
+                            <ol id="player-board" class="rows board"></ol>
+                        </div>
+
+                        <p id="player-error" class="error" role="alert" hidden></p>
+                        <button id="player-leave" type="button" class="quiet"></button>
+                    </section>
+                </div>
+
                 <div class="share">
-                    <button id="share" type="button" class="primary">Share my location</button>
+                    <button id="share" type="button" class="quiet">Share my location</button>
                     <p id="share-status" class="share-status" role="status"></p>
                     <p id="my-coords" class="coords" hidden></p>
                 </div>
 
                 <h2 class="people-title">On the map <span id="people-count" class="count"></span></h2>
                 <ul id="people" class="people"></ul>
-                <p id="people-empty" class="empty">Nobody else is sharing yet. Send this page to a classmate and ask them to press Share.</p>
+                <p id="people-empty" class="empty"></p>
 
                 <p id="link" class="link" role="status">
                     <span id="link-text">Connecting…</span>
@@ -51,6 +129,31 @@
             </aside>
         </section>
     </main>
+
+    <template id="station-template">
+        <li class="station">
+            <div class="station-head">
+                <h3 class="station-name"></h3>
+                <button type="button" class="quiet remove">Remove</button>
+            </div>
+            <label class="hint-label">Hint for the item</label>
+            <textarea class="hint-input" rows="2" maxlength="280"></textarea>
+            <p class="field-error hint-error" hidden></p>
+            <label class="code-label">Code written on the item</label>
+            <input class="code-input item-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14">
+            <p class="field-error code-error" hidden></p>
+            <label class="radius-label">Search circle</label>
+            <select class="radius-input"></select>
+        </li>
+    </template>
+
+    <template id="row-template">
+        <li class="row">
+            <span class="row-name"></span>
+            <span class="row-meta"></span>
+            <span class="row-actions"></span>
+        </li>
+    </template>
 
     <template id="person-template">
         <li>
@@ -66,6 +169,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="/live-core.js"></script>
+    <script src="/game-core.js"></script>
+    <script src="/game.js"></script>
     <script src="/app.js"></script>
 </body>
 </html>
