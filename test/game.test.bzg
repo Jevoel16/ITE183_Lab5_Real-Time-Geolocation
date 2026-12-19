@@ -62,6 +62,9 @@ check("player start", Game.next(Game.PLAYER_TABLE, "approved", "start") == "play
 check("player find", Game.next(Game.PLAYER_TABLE, "playing", "find") == "playing");
 check("player finish", Game.next(Game.PLAYER_TABLE, "playing", "finish") == "finished");
 check("player leave", Game.next(Game.PLAYER_TABLE, "declined", "leave") == "gone");
+check("player leaves mid-hunt", Game.next(Game.PLAYER_TABLE, "playing", "leave") == "left");
+check("player rejoins", Game.next(Game.PLAYER_TABLE, "left", "rejoin") == "playing");
+check("player rejects left approve", Util.isNull(Game.next(Game.PLAYER_TABLE, "left", "approve")));
 check("player rejects declined approve", Util.isNull(Game.next(Game.PLAYER_TABLE, "declined", "approve")));
 check("player rejects requested start", Util.isNull(Game.next(Game.PLAYER_TABLE, "requested", "start")));
 
@@ -129,6 +132,17 @@ Game.handle(1, "game:found", {code: "BENCH1"});
 view = last(1, "game:state");
 check("found moves to the final station", view.found == 1 && view.clue.final);
 check("board records when the station was cleared", view.board[0].lastFoundAt > 0);
+
+// Leaving mid-hunt keeps the record, and joining again picks up from it
+Game.handle(1, "game:leave", {});
+check("leaving mid-hunt goes back to the start", last(1, "game:state").role == "none");
+check("host sees the player left", last(0, "game:state").event.players[0].status == "left");
+check("a player who left is off the board", last(0, "game:state").event.players.size == 1 && Game.board(events[0]).size == 0);
+check("host can't see a player who left", !Game.canSee("github:1", "google:2"));
+Game.handle(1, "game:join", {code: hostView.event.code});
+view = last(1, "game:state");
+check("rejoining keeps the progress", view.status == "playing" && view.found == 1 && view.id == playerId);
+check("rejoining needs no new approval", events[0].players.size == 1);
 
 fixes[1] = {lat: 8.2300, lng: 124.2452, accuracy: 10, at: millis()};
 Game.handle(1, "game:found", {code: "FOUNT2"});

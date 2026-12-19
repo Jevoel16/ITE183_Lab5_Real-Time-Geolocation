@@ -45,17 +45,18 @@ Only the host can send the first four. `start` also moves every `approved` playe
 
 ## Player in an event (server)
 
-States: `requested`, `approved`, `declined`, `playing` (holds `found`, the number of stations cleared), `finished` (holds `elapsedMs`).
+States: `requested`, `approved`, `declined`, `playing` (holds `found`, the number of stations cleared), `finished` (holds `elapsedMs`), `left` (keeps `found`).
 
-| From | approve | decline | start | find | finish | leave |
-|---|---|---|---|---|---|---|
-| requested | approved | declined | | | | gone |
-| approved | | | playing | | | gone |
-| playing | | | | playing | finished | gone |
-| declined | | | | | | gone |
-| finished | | | | | | gone |
+| From | approve | decline | start | find | finish | leave | rejoin |
+|---|---|---|---|---|---|---|---|
+| requested | approved | declined | | | | gone | |
+| approved | | | playing | | | gone | |
+| playing | | | | playing | finished | left | |
+| declined | | | | | | gone | |
+| finished | | | | | | gone | |
+| left | | | | | | | playing |
 
-`approve` and `decline` come from the host. A player let in while the event is `running` goes straight to `playing`. `find` and `finish` happen only when the code matches the current station and the player's last fix (under 30 s old) is inside the station radius plus up to 25 m of GPS error. A wrong guess blocks the next one for 3 seconds. Wrong place and wrong code get the same message, so a bogus code can't be used to find the spot.
+`approve` and `decline` come from the host. A player who leaves mid-hunt becomes `left`: off both boards, unseen on the map, and free to join other events. Joining this event again with its code sends `rejoin`, which puts them back at the station they reached without asking the host again (the clock keeps running while they're away). A player let in while the event is `running` goes straight to `playing`. `find` and `finish` happen only when the code matches the current station and the player's last fix (under 30 s old) is inside the station radius plus up to 25 m of GPS error. A wrong guess blocks the next one for 3 seconds. Wrong place and wrong code get the same message, so a bogus code can't be used to find the spot.
 
 ## Game request (browser)
 

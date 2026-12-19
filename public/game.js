@@ -389,7 +389,7 @@
         $('host-code-row').hidden = ev.status === 'finished';
 
         const asking = ev.players.filter((p) => p.status === 'requested');
-        const playing = ev.players.filter((p) => p.status !== 'requested' && p.status !== 'declined');
+        const playing = ev.players.filter((p) => !['requested', 'declined', 'left'].includes(p.status));
         $('requests-block').hidden = ev.status === 'finished';
         $('requests').replaceChildren(...asking.map((p) => {
             const item = row(p.name, '');

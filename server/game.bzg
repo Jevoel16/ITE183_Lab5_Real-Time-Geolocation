@@ -34,9 +34,11 @@ Game.EVENT_TABLE = {
 Game.PLAYER_TABLE = {
     requested: {approve: "approved", decline: "declined", leave: "gone"},
     approved: {start: "playing", leave: "gone"},
-    playing: {find: "playing", finish: "finished", leave: "gone"},
+    playing: {find: "playing", finish: "finished", leave: "left"},
     declined: {leave: "gone"},
-    finished: {leave: "gone"}
+    finished: {leave: "gone"},
+    // Keeps the progress of someone who leaves mid-hunt, for when they join again
+    left: {rejoin: "playing"}
 };
 
 var events = [];
@@ -165,10 +167,11 @@ Game.playerIndexById = function (ev, id) {
 };
 
 // The event a user hosts or plays in, or -1. Plain numbers on purpose: a small object
-// returned from here lost its fields later in the same callback.
+// returned from here lost its fields later in the same callback. Players who left don't count.
 Game.eventOf = function (key) {
     for (var i = 0; i < events.size; i++) {
-        if (events[i].hostKey == key || Game.playerIndex(events[i], key) >= 0) {
+        var p = Game.playerIndex(events[i], key);
+        if (events[i].hostKey == key || (p >= 0 && events[i].players[p].status != "left")) {
             return i;
         }
     }
@@ -181,7 +184,11 @@ Game.isActive = function (ev, key) {
         return true;
     }
     var p = Game.playerIndex(ev, key);
-    return p >= 0 && ev.players[p].status != "requested" && ev.players[p].status != "declined";
+    if (p < 0) {
+        return false;
+    }
+    var status = ev.players[p].status;
+    return status != "requested" && status != "declined" && status != "left";
 };
 
 Game.canSee = function (viewerKey, subjectKey) {
@@ -326,6 +333,14 @@ Game.join = function (slot, user, data) {
         return;
     }
     var ev = events[index];
+    var back = Game.playerIndex(ev, user.key);
+    if (back >= 0) {
+        // Only a player who left mid-hunt has a record here; the host let them in once already
+        ev.players[back].status = Game.next(Game.PLAYER_TABLE, ev.players[back].status, "rejoin");
+        Game.done(slot, "join");
+        Game.refreshEvent(ev);
+        return;
+    }
     var id = "u" + nextPlayerSeq;
     nextPlayerSeq = nextPlayerSeq + 1;
     Util.push(ev.players, {id: id, key: user.key, name: user.name, status: "requested",
@@ -406,8 +421,11 @@ Game.remove = function (index, why) {
     events = kept;
     Game.refresh(ev.hostKey);
     for (var j = 0; j < ev.players.size; j++) {
-        Game.sendUser(ev.players[j].key, "game:closed", {message: why});
-        Game.refresh(ev.players[j].key);
+        // Someone who left may be in another event by now
+        if (ev.players[j].status != "left") {
+            Game.sendUser(ev.players[j].key, "game:closed", {message: why});
+            Game.refresh(ev.players[j].key);
+        }
     }
 };
 
@@ -459,13 +477,18 @@ Game.leave = function (slot, user) {
     }
     var ev = events[e];
     var me = Game.playerIndex(ev, user.key);
-    var kept = [];
-    for (var i = 0; i < ev.players.size; i++) {
-        if (i != me) {
-            Util.push(kept, ev.players[i]);
+    var next = Game.next(Game.PLAYER_TABLE, ev.players[me].status, "leave");
+    if (next == "left") {
+        ev.players[me].status = next;
+    } else {
+        var kept = [];
+        for (var i = 0; i < ev.players.size; i++) {
+            if (i != me) {
+                Util.push(kept, ev.players[i]);
+            }
         }
+        ev.players = kept;
     }
-    ev.players = kept;
     Game.refresh(user.key);
     Game.refreshEvent(ev);
 };
