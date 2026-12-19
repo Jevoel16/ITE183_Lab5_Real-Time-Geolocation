@@ -11,7 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="#about">About</a> · <a href="#features">Features</a> · <a href="#tech-stack">Tech Stack</a> · <a href="#architecture">Architecture</a> · <a href="#getting-started">Getting Started</a> · <a href="#usage">Usage</a>
+  <img src="docs/images/hero.webp" width="100%" alt="Host view during a hunt: three stations and three players on the map, with the leaderboard and join code in the side panel">
+</p>
+
+<p align="center">
+  <a href="#about">About</a> · <a href="#screenshots">Screenshots</a> · <a href="#features">Features</a> · <a href="#tech-stack">Tech Stack</a> · <a href="#architecture">Architecture</a> · <a href="#getting-started">Getting Started</a> · <a href="#usage">Usage</a>
 </p>
 
 ---
@@ -19,6 +23,27 @@
 ## About
 
 Geocache Hunt is my ITE183 Lab 5 exercise on real-time geolocation, built as a game. A host places stations on the map, each with a hint for a hidden item and a code written on that item. Players join with the event code once the host lets them in, then go station by station. An item only counts when the player types its code while standing inside the station's circle, which the server checks against their live location. The backend is Bonezegei like Labs 3 and 4, and one command puts it online through a Cloudflare tunnel so phones can join.
+
+## Screenshots
+
+<details>
+<summary><b>Screenshots</b></summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><b>Sign in</b><br><a href="docs/images/sign-in.webp"><img src="docs/images/sign-in.webp" width="100%" alt="Sign-in page with Google and GitHub buttons"></a></td>
+    <td width="50%" align="center"><b>New event</b><br><a href="docs/images/new-event.webp"><img src="docs/images/new-event.webp" width="100%" alt="Host placing three stations on the map, each with a hint, item code and search circle"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><b>Host lobby</b><br><a href="docs/images/host-lobby.webp"><img src="docs/images/host-lobby.webp" width="100%" alt="Lobby with the join code, one player asking to join and three players let in"></a></td>
+    <td width="50%" align="center"><b>Player at a station</b><br><a href="docs/images/player-station.webp"><img src="docs/images/player-station.webp" width="100%" alt="Player view with the station hint, a code field, the search circle on the map and the leaderboard"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><b>Phone (light and dark)</b><br><a href="docs/images/phone.webp"><img src="docs/images/phone.webp" width="100%" alt="The player station screen on a phone in light and dark mode"></a></td>
+    <td width="50%" align="center"><b>Dark mode</b><br><a href="docs/images/dark-mode.webp"><img src="docs/images/dark-mode.webp" width="100%" alt="Host view during a hunt in dark mode"></a></td>
+  </tr>
+</table>
+</details>
 
 ## Features
 
