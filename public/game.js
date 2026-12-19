@@ -8,6 +8,7 @@
         REQUEST, RADIUS_CHOICES, MAX_STATIONS, requestTransition, screenFor, normalizeCode, isValidCode,
         stationProblems, eventProblems, stationPayload, rankPlayers, formatElapsed,
     } = window.GameCore;
+    const { distanceToCircle, formatDistance } = window.LiveCore;
 
     const $ = (id) => document.getElementById(id);
     const DEFAULT_RADIUS = 30;
@@ -444,7 +445,7 @@
             case 'player-playing': {
                 const clue = view.clue;
                 $('player-title').textContent = clue.final ? 'Final station' : `Station ${clue.number} of ${ev.total}`;
-                $('player-status').textContent = 'The item is somewhere in the circle on the map.';
+                $('player-status').textContent = clueStatus(clue);
                 $('clue-hint').textContent = clue.hint;
                 break;
             }
@@ -462,6 +463,26 @@
     }
 
     // Draft stations, the host's real stations, or the player's current circle
+    // Metres to the clue circle's edge, or null until the player shares a location
+    function clueDistance(clue) {
+        const fix = ctx.getFix();
+        return fix ? distanceToCircle(fix, clue) : null;
+    }
+
+    function clueStatus(clue) {
+        const away = clueDistance(clue);
+        if (away === null) return 'The item is somewhere in the circle on the map. Share your location to see how far it is.';
+        if (away === 0) return "You're inside the circle. The item is somewhere in it.";
+        return `The circle is ${formatDistance(away)} away. The item is somewhere in it.`;
+    }
+
+    function clueLabel(clue) {
+        const name = clue.final ? 'Final station' : `Station ${clue.number}`;
+        const away = clueDistance(clue);
+        if (away === null) return name;
+        return `${name} · ${away === 0 ? "you're inside" : `${formatDistance(away)} away`}`;
+    }
+
     function renderMap() {
         layer.clearLayers();
         let stations = [];
@@ -481,7 +502,7 @@
             return;
         }
         const circle = L.circle([clue.lat, clue.lng], { radius: clue.radius, className: 'clue-area', interactive: false })
-            .bindTooltip(clue.final ? 'Final station' : `Station ${clue.number}`, { permanent: true, direction: 'top', className: 'name-tag' })
+            .bindTooltip(clueLabel(clue), { permanent: true, direction: 'top', className: 'name-tag' })
             .addTo(layer);
         // Zoom to each new circle once, then leave the map to the player
         const key = `${clue.number}:${clue.lat}`;

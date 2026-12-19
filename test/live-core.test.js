@@ -80,6 +80,14 @@ test('distanceMeters matches known distances', () => {
     assert.ok(far > 770000 && far < 810000, `got ${far}`);
 });
 
+test('distanceToCircle measures to the edge and is 0 inside', () => {
+    const circle = { lat: 8.2280, lng: 124.2452, radius: 30 };
+    assert.equal(core.distanceToCircle({ lat: 8.2280, lng: 124.2452 }, circle), 0);
+    assert.equal(core.distanceToCircle({ lat: 8.22815, lng: 124.2452 }, circle), 0);
+    const away = core.distanceToCircle({ lat: 8.2290, lng: 124.2452 }, circle);
+    assert.ok(away > 80 && away < 82, `expected about 81 m, got ${away}`);
+});
+
 test('formatDistance', () => {
     assert.equal(core.formatDistance(42.4), '42 m');
     assert.equal(core.formatDistance(2449), '2.4 km');

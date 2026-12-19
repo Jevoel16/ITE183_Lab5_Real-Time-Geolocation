@@ -80,6 +80,11 @@
         return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
     }
 
+    // Metres from a point to the edge of a {lat, lng, radius} circle, 0 when inside it
+    function distanceToCircle(point, circle) {
+        return Math.max(0, distanceMeters(point, circle) - circle.radius);
+    }
+
     function formatDistance(meters) {
         if (meters < 1000) return `${Math.round(meters)} m`;
         if (meters < 100000) return `${(meters / 1000).toFixed(1)} km`;
@@ -122,7 +127,7 @@
 
     const api = {
         SHARE, shareTransition, LINK, MAX_RETRIES, linkTransition, retryDelayMs,
-        distanceMeters, formatDistance, formatAgo, formatCoords, signinMessage, fixFromPosition,
+        distanceMeters, distanceToCircle, formatDistance, formatAgo, formatCoords, signinMessage, fixFromPosition,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.LiveCore = api;
