@@ -448,14 +448,10 @@ Game.found = function (slot, user, data) {
         slack = MAX_ACCURACY_SLACK;
     }
     var code = Game.cleanCode(Util.field(data, "code"));
-    if (!Game.within(station, fix, station.radius + slack)) {
+    // One message for both, so a bogus code can't be used to probe where the station is
+    if (!Game.within(station, fix, station.radius + slack) || Util.isNull(code) || code != station.code) {
         p.nextTryAt = now + WRONG_WAIT_MS;
-        Game.fail(slot, "found", "You're not at this station yet. Follow the hint and try again there.");
-        return;
-    }
-    if (Util.isNull(code) || code != station.code) {
-        p.nextTryAt = now + WRONG_WAIT_MS;
-        Game.fail(slot, "found", "That code doesn't match this station's item.");
+        Game.fail(slot, "found", "Wrong place or wrong code. Check the hint and the item, then try again.");
         return;
     }
     p.found = p.found + 1;

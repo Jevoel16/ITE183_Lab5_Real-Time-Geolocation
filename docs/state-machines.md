@@ -55,7 +55,7 @@ States: `requested`, `approved`, `declined`, `playing` (holds `found`, the numbe
 | declined | | | | | | gone |
 | finished | | | | | | gone |
 
-`approve` and `decline` come from the host. A player let in while the event is `running` goes straight to `playing`. `find` and `finish` happen only when the code matches the current station and the player's last fix (under 30 s old) is inside the station radius plus up to 25 m of GPS error. A wrong guess blocks the next one for 3 seconds.
+`approve` and `decline` come from the host. A player let in while the event is `running` goes straight to `playing`. `find` and `finish` happen only when the code matches the current station and the player's last fix (under 30 s old) is inside the station radius plus up to 25 m of GPS error. A wrong guess blocks the next one for 3 seconds. Wrong place and wrong code get the same message, so a bogus code can't be used to find the spot.
 
 ## Game request (browser)
 
