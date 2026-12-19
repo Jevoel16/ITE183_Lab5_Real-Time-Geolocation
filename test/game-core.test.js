@@ -82,6 +82,16 @@ test('rankPlayers puts finishers first by time', () => {
     assert.deepEqual(game.rankPlayers(board, 3).map((p) => p.name), ['Ana', 'Ben', 'Dan', 'Abe', 'Cara']);
 });
 
+test('rankPlayers breaks a tie on the same station by who got there first', () => {
+    const board = [
+        { name: 'Ana', found: 2, elapsedMs: 0, lastFoundAt: 90000 },
+        { name: 'Ben', found: 2, elapsedMs: 0, lastFoundAt: 60000 },
+        { name: 'Cara', found: 0, elapsedMs: 0, lastFoundAt: 0 },
+        { name: 'Abe', found: 0, elapsedMs: 0, lastFoundAt: 0 },
+    ];
+    assert.deepEqual(game.rankPlayers(board, 3).map((p) => p.name), ['Ben', 'Ana', 'Abe', 'Cara']);
+});
+
 test('formatElapsed', () => {
     assert.equal(game.formatElapsed(0), '0:00');
     assert.equal(game.formatElapsed(245000), '4:05');

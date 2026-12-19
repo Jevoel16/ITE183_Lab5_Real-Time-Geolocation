@@ -110,6 +110,7 @@
             if (aDone !== bDone) return aDone ? -1 : 1;
             if (aDone) return a.elapsedMs - b.elapsedMs;
             if (a.found !== b.found) return b.found - a.found;
+            if (a.lastFoundAt !== b.lastFoundAt) return a.lastFoundAt - b.lastFoundAt;
             return a.name.localeCompare(b.name);
         });
     }

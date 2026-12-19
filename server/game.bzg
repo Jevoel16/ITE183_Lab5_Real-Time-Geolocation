@@ -200,7 +200,7 @@ Game.board = function (ev) {
     for (var i = 0; i < ev.players.size; i++) {
         var p = ev.players[i];
         if (p.status == "playing" || p.status == "finished") {
-            Util.push(list, {id: p.id, name: p.name, found: p.found, elapsedMs: p.elapsedMs});
+            Util.push(list, {id: p.id, name: p.name, found: p.found, elapsedMs: p.elapsedMs, lastFoundAt: p.lastFoundAt});
         }
     }
     return list;
@@ -324,7 +324,7 @@ Game.join = function (slot, user, data) {
     var id = "u" + nextPlayerSeq;
     nextPlayerSeq = nextPlayerSeq + 1;
     Util.push(ev.players, {id: id, key: user.key, name: user.name, status: "requested",
-        found: 0, elapsedMs: 0, nextTryAt: 0});
+        found: 0, elapsedMs: 0, lastFoundAt: 0, nextTryAt: 0});
     Game.done(slot, "join");
     Game.refreshEvent(ev);
 };
@@ -455,6 +455,8 @@ Game.found = function (slot, user, data) {
         return;
     }
     p.found = p.found + 1;
+    // Ranks players on the same station by who got there first
+    p.lastFoundAt = now;
     if (p.found == ev.stations.size) {
         p.status = Game.next(Game.PLAYER_TABLE, p.status, "finish");
         p.elapsedMs = now - ev.startedAt;

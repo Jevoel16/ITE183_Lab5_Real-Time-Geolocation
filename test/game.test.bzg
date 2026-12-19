@@ -125,6 +125,7 @@ events[0].players[0].nextTryAt = 0;
 Game.handle(1, "game:found", {code: "BENCH1"});
 view = last(1, "game:state");
 check("found moves to the final station", view.found == 1 && view.clue.final);
+check("board records when the station was cleared", view.board[0].lastFoundAt > 0);
 
 fixes[1] = {lat: 8.2300, lng: 124.2452, accuracy: 10, at: millis()};
 Game.handle(1, "game:found", {code: "FOUNT2"});
