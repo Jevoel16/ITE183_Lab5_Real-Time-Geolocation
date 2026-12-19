@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Jevoel16/ITE183_Lab5_Real-Time-Geolocation/security/policy
+    about: Report it privately by email, as the security policy describes.
