@@ -20,6 +20,8 @@
     const requests = { create: { status: REQUEST.IDLE }, join: { status: REQUEST.IDLE }, found: { status: REQUEST.IDLE } };
     let layer = null;
     let lastClueKey = '';
+    // Promise of the screen wake lock while it's held or being asked for
+    let wakeLock = null;
 
     function init(context) {
         ctx = context;
@@ -46,6 +48,8 @@
             if (fix) addStation(fix.lat, fix.lng);
         });
         $('found-form').addEventListener('submit', onFound);
+        // The browser drops the lock when the tab hides; ask again when it's back
+        document.addEventListener('visibilitychange', () => keepAwake(screenFor(view) === 'player-playing'));
         $('found-code').addEventListener('input', () => setRequest('found', { type: 'edit' }));
         $('host-primary').addEventListener('click', () => hostButton('primary'));
         $('host-secondary').addEventListener('click', () => hostButton('secondary'));
@@ -297,6 +301,28 @@
         }
         renderRequests();
         renderMap();
+        keepAwake(screen === 'player-playing');
+    }
+
+    // Phones stop sending GPS once the screen locks, which would fail every code check
+    function keepAwake(on) {
+        if (!('wakeLock' in navigator)) return;
+        if (on && !wakeLock && document.visibilityState === 'visible') {
+            const pending = navigator.wakeLock.request('screen').catch(() => null);
+            wakeLock = pending;
+            pending.then((lock) => {
+                if (!lock) {
+                    if (wakeLock === pending) wakeLock = null;
+                    return;
+                }
+                lock.addEventListener('release', () => {
+                    if (wakeLock === pending) wakeLock = null;
+                });
+            });
+        } else if (!on && wakeLock) {
+            wakeLock.then((lock) => lock?.release());
+            wakeLock = null;
+        }
     }
 
     function renderRequests() {
