@@ -6,6 +6,8 @@
     --accent-ink: light-dark(white, oklch(20% 0.04 28));
     --accent-soft: light-dark(oklch(95% 0.03 28), oklch(30% 0.06 28));
     --others: light-dark(oklch(48% 0.13 250), oklch(74% 0.11 250));
+    /* Map tiles stay light in dark mode, so map marks keep one dark colour */
+    --map-ink: oklch(24% 0.01 250);
 
     --bg: light-dark(oklch(98.5% 0.004 90), oklch(19% 0.01 250));
     --surface: light-dark(white, oklch(23% 0.012 250));
@@ -305,8 +307,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 /* Leaflet draws these as SVG; CSS beats its fill attributes */
-.leaflet-interactive.station-pin, .station-pin { fill: var(--ink); fill-opacity: 1; stroke: white; stroke-width: 2; }
-.station-area { fill: var(--ink); fill-opacity: 0.06; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 4; }
+.leaflet-interactive.station-pin, .station-pin { fill: var(--map-ink); fill-opacity: 1; stroke: white; stroke-width: 2; }
+.station-area { fill: var(--map-ink); fill-opacity: 0.06; stroke: var(--map-ink); stroke-width: 1; stroke-dasharray: 4 4; }
 .clue-area { fill: var(--accent); fill-opacity: 0.1; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 6; }
 .leaflet-interactive.pin { stroke: white; stroke-width: 3; fill-opacity: 1; }
 .leaflet-interactive.pin-other { fill: var(--others); }
