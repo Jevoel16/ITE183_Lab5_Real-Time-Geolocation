@@ -1,0 +1,110 @@
+include("lib/http.bzg");
+include("config.bzg");
+
+// http.dll needs the server object before the modules that send through it load
+var server = http(port);
+
+include("server/util.bzg");
+include("server/auth.bzg");
+include("server/live.bzg");
+
+function sendJson(data, status) {
+    server.sendResponse(stringifyJSON(data), "application/json", status);
+}
+
+// Anything under public/, but never outside it
+function sendStatic(rawPath) {
+    var path = Util.own(rawPath);
+    if (Util.containsText(path, "..") || Util.containsText(path, "\\")) {
+        server.sendResponse("Not found.", "text/plain", 404);
+    } else {
+        server.sendFile("public" + path);
+    }
+}
+
+server.get = function (path, request) {
+    gc();
+    server.addHeader("Cache-Control: no-store");
+    if (path == "/") {
+        server.sendFile("public/index.html");
+    } else if (path == "/api/providers") {
+        sendJson(Auth.providerList(), 200);
+    } else if (path == "/api/me") {
+        var user = Auth.currentUser();
+        if (Util.isNull(user)) {
+            sendJson({error: "not signed in"}, 401);
+        } else {
+            sendJson({user: user}, 200);
+        }
+    } else if (path == "/login/google") {
+        Auth.startLogin("google");
+    } else if (path == "/login/github") {
+        Auth.startLogin("github");
+    } else if (path == "/google-callback") {
+        Auth.finishLogin("google");
+    } else if (path == "/github-callback") {
+        Auth.finishLogin("github");
+    } else {
+        sendStatic(path);
+    }
+    gc();
+};
+
+server.post = function (path, request) {
+    gc();
+    server.addHeader("Cache-Control: no-store");
+    if (path == "/logout") {
+        if (server.getHeader("Origin") != baseUrl) {
+            sendJson({error: "wrong origin"}, 403);
+        } else {
+            Auth.endSession();
+            server.addHeader("Set-Cookie: " + SESSION_COOKIE + "=; Max-Age=0; " + Auth.cookieFlags());
+            sendJson({ok: true}, 200);
+        }
+    } else {
+        sendJson({error: "not found"}, 404);
+    }
+    gc();
+};
+
+// Only signed-in browsers from this site get a live socket
+server.onConnect = function (clientId, path) {
+    gc();
+    var user = Auth.currentUser();
+    if (path != "/live" || Util.isNull(user) || server.getHeader("Origin") != baseUrl || clientId >= MAX_SLOTS) {
+        server.close(clientId);
+    } else {
+        Live.join(clientId, user);
+    }
+    gc();
+};
+
+server.onData = function (text, clientId) {
+    gc();
+    if (clientId < MAX_SLOTS && !Util.isNull(slotUsers[clientId])) {
+        var incoming = null;
+        try {
+            incoming = parseJSON(Util.own(text));
+        } catch (error) {
+            incoming = null;
+        }
+        var event = Util.field(incoming, "t");
+        if (Util.isString(event)) {
+            Live.handle(clientId, event, Util.field(incoming, "d"));
+        }
+    }
+    gc();
+};
+
+server.onDisconnect = function (clientId) {
+    gc();
+    if (clientId < MAX_SLOTS && !Util.isNull(slotUsers[clientId])) {
+        Live.leave(clientId);
+    }
+    gc();
+};
+
+print("[Live Map] Server running on " + baseUrl);
+// Start every callback with a clean heap: Bonezegei frees live values if it collects mid-callback
+gc();
+server.run();

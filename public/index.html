@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Live Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <main id="main" tabindex="-1">
+        <p id="boot" class="boot" role="status">Loading…</p>
+
+        <section id="signin" class="signin" aria-labelledby="signin-title" hidden>
+            <h1 id="signin-title">Live Map</h1>
+            <p class="lead">Share where you are and see everyone else who is signed in, moving on one map as it happens.</p>
+            <div id="providers" class="providers"></div>
+            <p id="no-providers" class="note" hidden>No sign-in option is set up yet. Add your OAuth keys to config.bzg and restart the server.</p>
+            <p id="signin-error" class="error" role="alert" hidden></p>
+        </section>
+
+        <section id="app" class="app" aria-label="Live map" hidden>
+            <div id="map" class="map" role="region" aria-label="Map of everyone sharing"></div>
+
+            <aside class="panel" aria-label="People">
+                <header class="me">
+                    <img id="me-picture" class="avatar" alt="" width="40" height="40" hidden>
+                    <span id="me-initial" class="avatar initial" aria-hidden="true"></span>
+                    <span id="me-name" class="me-name"></span>
+                    <button id="logout" type="button" class="quiet">Sign out</button>
+                </header>
+
+                <div class="share">
+                    <button id="share" type="button" class="primary">Share my location</button>
+                    <p id="share-status" class="share-status" role="status"></p>
+                    <p id="my-coords" class="coords" hidden></p>
+                </div>
+
+                <h2 class="people-title">On the map <span id="people-count" class="count"></span></h2>
+                <ul id="people" class="people"></ul>
+                <p id="people-empty" class="empty">Nobody else is sharing yet. Send this page to a classmate and ask them to press Share.</p>
+
+                <p id="link" class="link" role="status">
+                    <span id="link-text">Connecting…</span>
+                    <button id="reconnect" type="button" class="quiet" hidden>Try again</button>
+                </p>
+            </aside>
+        </section>
+    </main>
+
+    <template id="person-template">
+        <li>
+            <button type="button" class="person">
+                <span class="dot" aria-hidden="true"></span>
+                <span class="person-name"></span>
+                <span class="person-distance"></span>
+                <span class="person-meta"></span>
+            </button>
+        </li>
+    </template>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="/live-core.js"></script>
+    <script src="/app.js"></script>
+</body>
+</html>

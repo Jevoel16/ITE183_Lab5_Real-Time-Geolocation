@@ -1,0 +1,112 @@
+// Who is connected and where they are. Every message is JSON {t: event, d: payload}
+// in both directions (public/live-core.js lists them).
+
+var Live = {};
+
+var MAX_SLOTS = 64;
+// Updates closer together than this are dropped, so one phone can't flood everyone
+var MIN_UPDATE_MS = 500;
+// Indexed by http.dll client id
+var slotUsers = [];
+var slotIds = [];
+var fixes = [];
+var lastUpdate = [];
+for (var s = 0; s < MAX_SLOTS; s++) {
+    slotUsers[s] = null;
+    slotIds[s] = "";
+    fixes[s] = null;
+    lastUpdate[s] = 0;
+}
+var nextSeq = 1;
+
+Live.message = function (event, data) {
+    return stringifyJSON({t: event, d: data});
+};
+
+Live.sendTo = function (slot, event, data) {
+    server.send(slot, Live.message(event, data));
+};
+
+Live.sendOthers = function (skipSlot, event, data) {
+    var text = Live.message(event, data);
+    for (var i = 0; i < MAX_SLOTS; i++) {
+        if (i != skipSlot && !Util.isNull(slotUsers[i])) {
+            server.send(i, text);
+        }
+    }
+};
+
+Live.person = function (slot) {
+    var user = slotUsers[slot];
+    var fix = fixes[slot];
+    return {id: slotIds[slot], name: user.name, picture: user.picture,
+        lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy, at: fix.at};
+};
+
+Live.sharingList = function () {
+    var list = [];
+    for (var i = 0; i < MAX_SLOTS; i++) {
+        if (!Util.isNull(slotUsers[i]) && !Util.isNull(fixes[i])) {
+            Util.push(list, Live.person(i));
+        }
+    }
+    return list;
+};
+
+// {lat, lng, accuracy} from the client, or null when any of it is out of range
+Live.readFix = function (data) {
+    var lat = Util.field(data, "lat");
+    var lng = Util.field(data, "lng");
+    var accuracy = Util.field(data, "accuracy");
+    if (!Util.isNumberIn(lat, -90, 90) || !Util.isNumberIn(lng, -180, 180) || !Util.isNumberIn(accuracy, 0, 100000)) {
+        return null;
+    }
+    return {lat: lat, lng: lng, accuracy: accuracy, at: millis()};
+};
+
+Live.join = function (slot, user) {
+    slotUsers[slot] = user;
+    slotIds[slot] = "p" + nextSeq;
+    nextSeq = nextSeq + 1;
+    fixes[slot] = null;
+    lastUpdate[slot] = 0;
+    // Built first: calling a script function inside an object literal corrupts the literal in BSL
+    var people = Live.sharingList();
+    Live.sendTo(slot, "live:hello", {selfId: slotIds[slot], people: people, time: millis()});
+};
+
+Live.update = function (slot, data) {
+    var now = millis();
+    if (now - lastUpdate[slot] < MIN_UPDATE_MS) {
+        return;
+    }
+    var fix = Live.readFix(data);
+    if (Util.isNull(fix)) {
+        Live.sendTo(slot, "live:error", {message: "That location was out of range, so it wasn't shared."});
+        return;
+    }
+    lastUpdate[slot] = now;
+    fixes[slot] = fix;
+    Live.sendOthers(slot, "person:moved", Live.person(slot));
+};
+
+Live.stop = function (slot) {
+    if (!Util.isNull(fixes[slot])) {
+        fixes[slot] = null;
+        Live.sendOthers(slot, "person:left", {id: slotIds[slot]});
+    }
+};
+
+Live.leave = function (slot) {
+    Live.stop(slot);
+    slotUsers[slot] = null;
+    slotIds[slot] = "";
+};
+
+Live.handle = function (slot, event, data) {
+    if (event == "location:update") {
+        Live.update(slot, data);
+    } else if (event == "location:stop") {
+        Live.stop(slot);
+    }
+};

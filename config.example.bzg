@@ -1,0 +1,15 @@
+// Copy to config.bzg (gitignored) and fill in your OAuth app keys.
+// A provider whose keys are left as YOUR_... is hidden from the sign-in screen.
+// npm run local and npm run online rewrite port and baseUrl for you.
+
+var port = 3500;
+// Must match the address in the browser; sockets from any other origin are refused
+var baseUrl = "http://localhost:3500";
+
+// Callback: <baseUrl>/google-callback
+var googleClientId = "YOUR_GOOGLE_CLIENT_ID";
+var googleClientSecret = "YOUR_GOOGLE_CLIENT_SECRET";
+
+// Callback: <baseUrl>/github-callback
+var githubClientId = "YOUR_GITHUB_CLIENT_ID";
+var githubClientSecret = "YOUR_GITHUB_CLIENT_SECRET";

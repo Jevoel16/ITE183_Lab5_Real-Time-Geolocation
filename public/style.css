@@ -1,0 +1,256 @@
+:root {
+    color-scheme: light dark;
+
+    /* Accent: the red of a dropped map pin */
+    --accent: light-dark(oklch(52% 0.19 28), oklch(72% 0.16 28));
+    --accent-ink: light-dark(white, oklch(20% 0.04 28));
+    --accent-soft: light-dark(oklch(95% 0.03 28), oklch(30% 0.06 28));
+    --others: light-dark(oklch(48% 0.13 250), oklch(74% 0.11 250));
+
+    --bg: light-dark(oklch(98.5% 0.004 90), oklch(19% 0.01 250));
+    --surface: light-dark(white, oklch(23% 0.012 250));
+    --ink: light-dark(oklch(22% 0.01 250), oklch(94% 0.005 90));
+    --muted: light-dark(oklch(45% 0.01 250), oklch(74% 0.01 250));
+    --line: light-dark(oklch(89% 0.005 250), oklch(33% 0.012 250));
+    --danger: light-dark(oklch(48% 0.18 25), oklch(75% 0.14 25));
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+
+    --radius-s: 6px;
+    --radius-m: 10px;
+
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+
+    --shadow: 0 1px 2px oklch(0% 0 0 / 0.08), 0 6px 20px -8px oklch(0% 0 0 / 0.18);
+
+    accent-color: var(--accent);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+    font: 400 1rem/1.5 var(--font);
+    background: var(--bg);
+    color: var(--ink);
+}
+
+h1, h2 { text-wrap: balance; margin: 0; }
+p { text-wrap: pretty; margin: 0; }
+
+:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.skip {
+    position: absolute;
+    left: var(--space-4);
+    top: -4rem;
+    z-index: 2000;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: var(--radius-s);
+}
+.skip:focus { top: var(--space-4); }
+
+main { height: 100%; }
+main:focus { outline: none; }
+
+[hidden] { display: none !important; }
+
+button {
+    font: inherit;
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-s);
+    cursor: pointer;
+}
+
+.primary {
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+.primary.is-on {
+    background: var(--accent-soft);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.quiet {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+}
+
+.boot {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: var(--muted);
+}
+
+/* Sign in */
+.signin {
+    max-width: 26rem;
+    margin: 0 auto;
+    padding: clamp(var(--space-8), 18vh, 10rem) var(--space-6) var(--space-8);
+    display: grid;
+    gap: var(--space-4);
+}
+.signin h1 {
+    font: 700 clamp(2rem, 6vw, 2.75rem)/1.1 var(--font-display);
+    letter-spacing: -0.02em;
+}
+.lead { color: var(--muted); }
+.providers { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.providers a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--shadow);
+}
+.providers a:first-child { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.note { color: var(--muted); }
+.error { color: var(--danger); }
+
+/* Map + panel */
+.app {
+    display: grid;
+    grid-template-columns: 1fr minmax(18rem, 22rem);
+    height: 100%;
+}
+.map { min-height: 0; background: var(--line); }
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+}
+
+.me {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+}
+.avatar {
+    grid-column: 1;
+    grid-row: 1;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.initial {
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+}
+.me-name { font-weight: 600; overflow-wrap: anywhere; }
+
+.share { display: grid; gap: var(--space-2); }
+.share .primary { min-height: 48px; }
+.share-status { color: var(--muted); min-height: 1.5em; }
+.share-status.is-error { color: var(--danger); }
+
+.coords, .person-meta {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+.people-title {
+    font: 600 0.875rem/1.4 var(--font);
+    color: var(--muted);
+    margin-top: var(--space-2);
+}
+.count { font-variant-numeric: tabular-nums; }
+
+.people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.person {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    column-gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+}
+.person:hover { background: var(--bg); }
+.dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--others);
+    box-shadow: 0 0 0 3px light-dark(white, oklch(23% 0.012 250));
+}
+.person-name { font-weight: 600; overflow-wrap: anywhere; }
+.person-distance { font-variant-numeric: tabular-nums; color: var(--muted); }
+.person-meta { grid-column: 2 / -1; }
+
+.empty { color: var(--muted); }
+
+.link {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+.link.is-down { color: var(--danger); }
+
+/* Leaflet draws these as SVG; CSS beats its fill attributes */
+.leaflet-interactive.pin { stroke: white; stroke-width: 3; fill-opacity: 1; }
+.leaflet-interactive.pin-other { fill: var(--others); }
+.leaflet-interactive.pin-me { fill: var(--accent); }
+.leaflet-interactive.accuracy { fill: var(--accent); fill-opacity: 0.12; stroke: var(--accent); stroke-width: 1; stroke-opacity: 0.5; }
+
+/* Leaflet labels follow the page colours */
+.leaflet-tooltip.name-tag {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    box-shadow: var(--shadow);
+    font: 600 0.8125rem/1.3 var(--font);
+}
+
+@media (max-width: 720px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; min-height: 100%; }
+    .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+}

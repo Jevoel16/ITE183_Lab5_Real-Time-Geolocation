@@ -1,0 +1,209 @@
+// Google / GitHub sign-in and the session cookie. Same flow as Labs 3 and 4:
+// /login/<provider> -> provider -> /<provider>-callback -> cookie -> /.
+// Failures come back as /?signin=<reason> so the login screen can say what went wrong.
+
+var Auth = {};
+
+var SESSION_COOKIE = "livemap_session";
+var SESSION_MS = 3600000;
+var sessions = [];
+
+Auth.isConfigured = function (value) {
+    return Util.isString(value) && value != "" && !Util.startsWith(value, "YOUR_");
+};
+
+Auth.providerReady = function (name) {
+    if (name == "google") {
+        return Auth.isConfigured(googleClientId) && Auth.isConfigured(googleClientSecret);
+    }
+    return Auth.isConfigured(githubClientId) && Auth.isConfigured(githubClientSecret);
+};
+
+Auth.providerList = function () {
+    var list = [];
+    if (Auth.providerReady("google")) {
+        Util.push(list, "google");
+    }
+    if (Auth.providerReady("github")) {
+        Util.push(list, "github");
+    }
+    return list;
+};
+
+Auth.cookieFlags = function () {
+    var flags = "Path=/; HttpOnly; SameSite=Lax";
+    if (Util.startsWith(baseUrl, "https://")) {
+        flags = flags + "; Secure";
+    }
+    return flags;
+};
+
+Auth.hostOf = function (url) {
+    var rest = substr(url, 8, url.size - 8);
+    var end = 0;
+    while (end < rest.size && rest[end] != "/") {
+        end++;
+    }
+    return substr(rest, 0, end);
+};
+
+Auth.endsWith = function (text, suffix) {
+    return text.size >= suffix.size && substr(text, text.size - suffix.size, suffix.size) == suffix;
+};
+
+Auth.isAllowedPicture = function (url) {
+    if (!Util.isString(url) || !Util.startsWith(url, "https://")) {
+        return false;
+    }
+    var host = Auth.hostOf(url);
+    return Auth.endsWith(host, ".googleusercontent.com") || host == "avatars.githubusercontent.com";
+};
+
+// Google sends sub/name/picture, GitHub id/login/avatar_url
+Auth.profileToUser = function (provider, profile) {
+    var id = Util.field(profile, "id");
+    var name = Util.field(profile, "name");
+    var picture = Util.field(profile, "avatar_url");
+    if (provider == "google") {
+        id = Util.field(profile, "sub");
+        picture = Util.field(profile, "picture");
+    } else if (!Util.isString(name) || name == "") {
+        name = Util.field(profile, "login");
+    }
+    if (Util.isNull(id) || id == "") {
+        return null;
+    }
+    // BSL counts bytes and can't cut safely inside a character, so long names fall back
+    if (!Util.isString(name) || name == "" || name.size > 40) {
+        name = "Someone";
+    }
+    if (!Auth.isAllowedPicture(picture)) {
+        picture = null;
+    }
+    return {key: provider + ":" + id, name: name, picture: picture};
+};
+
+Auth.createSession = function (user) {
+    var now = millis();
+    var kept = [];
+    for (var i = 0; i < sessions.size; i++) {
+        if (sessions[i].expires > now) {
+            Util.push(kept, sessions[i]);
+        }
+    }
+    var token = Util.own(server.generateSessionToken());
+    Util.push(kept, {token: token, user: user, expires: now + SESSION_MS});
+    sessions = kept;
+    return token;
+};
+
+// The signed-in user for the current request, or null
+Auth.currentUser = function () {
+    var token = Util.own(server.getCookie(SESSION_COOKIE));
+    if (Util.isNull(token) || token == "") {
+        return null;
+    }
+    var now = millis();
+    for (var i = 0; i < sessions.size; i++) {
+        if (sessions[i].token == token && sessions[i].expires > now) {
+            return sessions[i].user;
+        }
+    }
+    return null;
+};
+
+Auth.endSession = function () {
+    var token = Util.own(server.getCookie(SESSION_COOKIE));
+    var kept = [];
+    for (var i = 0; i < sessions.size; i++) {
+        if (sessions[i].token != token) {
+            Util.push(kept, sessions[i]);
+        }
+    }
+    sessions = kept;
+};
+
+Auth.isSuccess = function (response) {
+    if (Util.isNull(response)) {
+        return false;
+    }
+    return substr(response, 0, 5) == "HTTP/" && substr(response, 9, 3) == "200";
+};
+
+Auth.startLogin = function (provider) {
+    if (!Auth.providerReady(provider)) {
+        server.redirect("/?signin=unavailable");
+        return;
+    }
+    var started = 0;
+    if (provider == "google") {
+        started = server.oauthStart("https://accounts.google.com/o/oauth2/v2/auth",
+            googleClientId, baseUrl + "/google-callback", "openid profile");
+    } else {
+        started = server.oauthStart("https://github.com/login/oauth/authorize",
+            githubClientId, baseUrl + "/github-callback", "read:user");
+    }
+    if (started != 1) {
+        server.redirect("/?signin=failed");
+    }
+};
+
+Auth.finishLogin = function (provider) {
+    if (!Auth.providerReady(provider)) {
+        server.redirect("/?signin=unavailable");
+        return;
+    }
+    if (server.oauthValidateState() != 1) {
+        server.redirect("/?signin=expired");
+        return;
+    }
+    var code = Util.own(server.getQuery("code"));
+    if (!Util.isString(code) || code == "") {
+        server.redirect("/?signin=denied");
+        return;
+    }
+    var tokenUrl = "https://github.com/login/oauth/access_token";
+    var profileUrl = "https://api.github.com/user";
+    var clientId = githubClientId;
+    var clientSecret = githubClientSecret;
+    if (provider == "google") {
+        tokenUrl = "https://oauth2.googleapis.com/token";
+        profileUrl = "https://www.googleapis.com/oauth2/v3/userinfo";
+        clientId = googleClientId;
+        clientSecret = googleClientSecret;
+    }
+    var response = Util.own(server.oauthExchangeCode(tokenUrl, clientId, clientSecret, baseUrl + "/" + provider + "-callback", code));
+    if (!Auth.isSuccess(response)) {
+        print("[AUTH] " + provider + " sign-in failed: the code exchange was refused");
+        server.redirect("/?signin=failed");
+        return;
+    }
+    var accessToken = server.oauthGetAccessToken(server.getResponseBody(response));
+    if (Util.isNull(accessToken)) {
+        print("[AUTH] " + provider + " sign-in failed: no access token in the reply");
+        server.redirect("/?signin=failed");
+        return;
+    }
+    var headers = "Authorization: Bearer " + accessToken + "\r\nAccept: application/json\r\n";
+    var profileResponse = Util.own(server.requestGET(profileUrl, headers));
+    if (!Auth.isSuccess(profileResponse)) {
+        print("[AUTH] " + provider + " sign-in failed: the profile request was refused");
+        server.redirect("/?signin=failed");
+        return;
+    }
+    var profile = null;
+    try {
+        profile = parseJSON(Util.own(server.getResponseBody(profileResponse)));
+    } catch (error) {
+        profile = null;
+    }
+    var user = Auth.profileToUser(provider, profile);
+    if (Util.isNull(user)) {
+        print("[AUTH] " + provider + " sign-in failed: profile had no id");
+        server.redirect("/?signin=failed");
+        return;
+    }
+    server.addHeader("Set-Cookie: " + SESSION_COOKIE + "=" + Auth.createSession(user) +
+        "; Max-Age=" + (SESSION_MS / 1000) + "; " + Auth.cookieFlags());
+    server.redirect("/");
+};

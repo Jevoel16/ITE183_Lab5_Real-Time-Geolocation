@@ -1,0 +1,58 @@
+// Small helpers BSL has no built-in for (taken from the Lab 4 server).
+// BSL rules to remember: {} and [] compare equal to null (use isNull),
+// and reading a missing property throws (use field).
+
+var Util = {};
+
+Util.isNull = function (value) {
+    return value.type == "null";
+};
+
+Util.isString = function (value) {
+    return value.type == "string";
+};
+
+Util.isNumberIn = function (value, min, max) {
+    return value.type == "number" && value >= min && value <= max;
+};
+
+// Strings from http.dll must be copied before indexing or substr, or a later request crashes
+Util.own = function (text) {
+    if (!Util.isString(text)) {
+        return null;
+    }
+    return "" + text;
+};
+
+// A client field that may be missing; checked first so the usual case logs nothing
+Util.field = function (obj, key) {
+    if (obj.type != "object") {
+        return null;
+    }
+    if (regex("\"" + key + "\":", stringifyJSON(obj)) == "") {
+        return null;
+    }
+    try {
+        return obj[key];
+    } catch (error) {
+        return null;
+    }
+};
+
+Util.startsWith = function (text, prefix) {
+    return substr(text, 0, prefix.size) == prefix;
+};
+
+Util.containsText = function (text, part) {
+    for (var i = 0; i + part.size <= text.size; i++) {
+        if (substr(text, i, part.size) == part) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// BSL arrays have no push
+Util.push = function (list, value) {
+    list[list.size] = value;
+};
